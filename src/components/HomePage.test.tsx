@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { HomePage } from './HomePage'
-import { AppContext, type AppContextValue } from '../context/app-context'
+import { useAppStore, type AppContextValue } from '../context/app-context'
 import { ApiError } from '../api/rooms'
 
 vi.mock('@clerk/react', () => ({ UserButton: () => null }))
@@ -25,11 +25,8 @@ function renderHome(overrides: Partial<AppContextValue> = {}) {
     ...overrides,
   } satisfies AppContextValue
 
-  render(
-    <AppContext.Provider value={value}>
-      <HomePage />
-    </AppContext.Provider>,
-  )
+  useAppStore.setState(value)
+  render(<HomePage />)
   return { createRoom, joinRoom }
 }
 
