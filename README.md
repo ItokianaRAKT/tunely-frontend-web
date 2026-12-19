@@ -37,7 +37,8 @@ L’application appelle `POST /rooms/`, `/rooms/{code}/join|leave|transfer`, `GE
 - `src/types/ws.ts` : contrat du wire protocol (`{ event, data }`, `serverTime`) et validation des trames.
 - `src/hooks/roomClient.ts` : machine à états du WebSocket hors React — reconnexion, horloge serveur, événements entrants et commandes sortantes.
 - `src/hooks/useRoomSocket.ts` : abonnement React au client.
-- `src/context/AppContext.tsx` : session Clerk, cycle de vie de la Room et application du mode (`REMOTE` / `PARTY`).
+- `src/context/app-context.ts` : store zustand — session, Room et actions partagées ; `useApp()` le lit sans Provider de contexte.
+- `src/context/AppContext.tsx` : synchronise Clerk et le socket dans le store, puis applique le mode (`REMOTE` / `PARTY`).
 - `src/components/RoomPage.tsx` : vue unique de la Room (hôte et invité), permissions dérivées de l’état live.
 - `src/hooks/usePlayer.ts` / `useYouTubePlayer.ts` : position calculée depuis l’horloge serveur, player IFrame caché et correction de dérive.
 - `src/api/itunes.ts` : recherche du titre officiel (durée, artiste, pochette) avant ajout à la file.

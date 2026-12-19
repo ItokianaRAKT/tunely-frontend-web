@@ -1,6 +1,7 @@
-import { createContext, useContext } from 'react'
-import type { Participant } from '../data/participants'
+import { create } from 'zustand'
+import { RoomClient } from '../hooks/roomClient'
 import type { RoomSocketApi } from '../hooks/useRoomSocket'
+import type { Participant } from '../data/participants'
 
 export type Screen = 'login' | 'home' | 'room'
 
@@ -35,12 +36,43 @@ export type AppContextValue = {
   transferHost: (username: string) => Promise<void>
 }
 
-export const AppContext = createContext<AppContextValue | null>(null)
+const idleClient = new RoomClient()
+
+/** Placeholder used before the app syncs Clerk and the room socket. */
+const idleSocket: RoomSocketApi = {
+  status: 'idle',
+  closeReason: null,
+  clockOffset: 0,
+  room: null,
+  skipVotes: null,
+  sendPlay: idleClient.sendPlay.bind(idleClient),
+  sendPause: idleClient.sendPause.bind(idleClient),
+  sendSeek: idleClient.sendSeek.bind(idleClient),
+  sendHostSkip: idleClient.sendHostSkip.bind(idleClient),
+  sendVoteSkip: idleClient.sendVoteSkip.bind(idleClient),
+  sendAddTrack: idleClient.sendAddTrack.bind(idleClient),
+  sendVote: idleClient.sendVote.bind(idleClient),
+  sendRemoveTrack: idleClient.sendRemoveTrack.bind(idleClient),
+  sendKick: idleClient.sendKick.bind(idleClient),
+  sendSettings: idleClient.sendSettings.bind(idleClient),
+}
+
+export const useAppStore = create<AppContextValue>(() => ({
+  screen: 'login',
+  user: null,
+  userId: null,
+  room: null,
+  roomSocket: idleSocket,
+  createRoom: async () => {},
+  joinRoom: async () => {},
+  leaveRoom: async () => {},
+  clearRoom: () => {},
+  dissolveRoom: async () => {},
+  transferHost: async () => {},
+}))
 
 export function useApp() {
-  const ctx = useContext(AppContext)
-  if (!ctx) throw new Error('useApp must be used within AppProvider')
-  return ctx
+  return useAppStore()
 }
 
 /**
