@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useAuth, useUser } from '@clerk/react'
 import {
@@ -10,7 +10,7 @@ import {
   transferHost as transferHostRequest,
 } from '../api/rooms'
 import { useRoomSocket } from '../hooks/useRoomSocket'
-import { AppContext, userFromClerkUser } from './app-context'
+import { userFromClerkUser, useAppStore } from './app-context'
 import type { PlaybackMode, Room, Screen, User } from './app-context'
 
 const COLORS = ['#3b3d40', '#244cff', '#6a6b6d', '#8a8b8d', '#a5a6a8', '#c2c3c5']
@@ -114,23 +114,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [getToken, room],
   )
 
-  return (
-    <AppContext.Provider
-      value={{
-        screen,
-        user,
-        userId,
-        room,
-        roomSocket,
-        createRoom,
-        joinRoom,
-        leaveRoom,
-        clearRoom,
-        dissolveRoom,
-        transferHost,
-      }}
-    >
-      {children}
-    </AppContext.Provider>
-  )
+  useLayoutEffect(() => {
+    useAppStore.setState({
+      screen,
+      user,
+      userId,
+      room,
+      roomSocket,
+      createRoom,
+      joinRoom,
+      leaveRoom,
+      clearRoom,
+      dissolveRoom,
+      transferHost,
+    })
+  })
+
+  return <>{children}</>
 }
