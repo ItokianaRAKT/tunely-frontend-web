@@ -1,9 +1,11 @@
+import { z } from 'zod'
+
 /**
  * Wire contract of the Tunely API WebSocket (`/rooms/{code}/ws`).
  *
  * Every frame is `{ "event": string, "data": object }` and the server adds a
- * `serverTime` (epoch milliseconds) to every payload. Frames are parsed here
- * so the rest of the app only sees validated values.
+ * `serverTime` (epoch milliseconds) to every payload. Frames are validated
+ * here so the rest of the app only sees typed values.
  */
 
 export type RoomMode = 'PARTY' | 'REMOTE'
@@ -72,81 +74,129 @@ const OTHER_EVENTS = new Set([
   'current_track_changed',
 ])
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+const nullableString = z
+  .string()
+  .min(1)
+  .catch('')
+  .transform((value) => value || null)
+
+const serverTime = z
+  .number()
+  .finite()
+  .catch(0)
+  .transform((value) => value || Date.now())
+
+const queueTrackSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().catch('Titre inconnu'),
+  artist: z.string().catch('Artiste inconnu'),
+  videoId: nullableString,
+  artworkUrl: nullableString,
+  durationSeconds: z.number().finite().min(0).catch(0),
+  score: z.number().finite().catch(0),
+})
+
+const participantSchema = z.object({
+  id: z.number().finite().catch(0),
+  username: z.string().min(1),
+  role: z.string().catch('guest'),
+  userId: nullableString,
+})
+
+function parseItems<T>(schema: z.ZodType<T>) {
+  return z
+    .array(z.unknown())
+    .catch([])
+    .transform((raw) =>
+      raw.flatMap((item) => {
+        const result = schema.safeParse(item)
+        return result.success ? [result.data] : []
+      }),
+    )
 }
 
-function asString(value: unknown, fallback = ''): string {
-  return typeof value === 'string' ? value : fallback
-}
+const trackListSchema = parseItems(queueTrackSchema)
+const participantListSchema = parseItems(participantSchema)
 
-function asNumber(value: unknown, fallback = 0): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
-}
+const roomStateSchema = z.object({
+  serverTime,
+  code: z.string().min(1),
+  id: z.number().finite().catch(0),
+  hostId: nullableString,
+  playerUserId: nullableString,
+  mode: z.enum(['REMOTE', 'PARTY']).catch('PARTY'),
+  isPlaying: z.boolean().catch(false),
+  startAt: z.number().finite().nullable().catch(null),
+  pausedAtPosition: z.number().finite().min(0).catch(0),
+  currentTrack: queueTrackSchema.nullable().catch(null),
+  queue: trackListSchema,
+  participants: participantListSchema,
+})
 
-function asNumberOrNull(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
-}
+const syncPlaySchema = z.object({
+  serverTime,
+  videoId: z.string().catch(''),
+  startAt: z.number().finite().catch(0),
+  pausedAtPosition: z.number().finite().min(0).catch(0),
+})
+
+const syncPauseSchema = z.object({
+  serverTime,
+  pausedAtPosition: z.number().finite().min(0).catch(0),
+})
+
+const queueSyncSchema = z.object({ serverTime, queue: trackListSchema })
+
+const skipVotesSchema = z.object({
+  serverTime,
+  count: z.number().finite().catch(0),
+  required: z.number().finite().catch(0),
+})
+
+const settingsSchema = z.object({
+  serverTime,
+  mode: z.enum(['REMOTE', 'PARTY']).catch('PARTY'),
+  playerUserId: nullableString,
+})
+
+const joinedSchema = z.object({
+  serverTime,
+  username: z.string().catch(''),
+  role: z.string().catch('guest'),
+})
+
+const leftSchema = z.object({ serverTime, username: z.string().catch('') })
+
+const transferredSchema = z.object({
+  serverTime,
+  username: z.string().catch(''),
+  role: z.string().catch('host'),
+})
+
+const closedSchema = z.object({ serverTime, code: z.string().catch('') })
+
+const envelopeSchema = z.object({
+  event: z.string().min(1),
+  data: z.record(z.string(), z.unknown()).catch({}),
+})
 
 export function parseTrack(raw: unknown): QueueTrack | null {
-  if (!isRecord(raw)) return null
-  const id = asString(raw.id)
-  if (!id) return null
-  return {
-    id,
-    title: asString(raw.title, 'Titre inconnu'),
-    artist: asString(raw.artist, 'Artiste inconnu'),
-    videoId: typeof raw.videoId === 'string' && raw.videoId ? raw.videoId : null,
-    artworkUrl: typeof raw.artworkUrl === 'string' && raw.artworkUrl ? raw.artworkUrl : null,
-    durationSeconds: Math.max(0, asNumber(raw.durationSeconds)),
-    score: asNumber(raw.score),
-  }
+  const result = queueTrackSchema.safeParse(raw)
+  return result.success ? result.data : null
 }
 
 export function parseTrackList(raw: unknown): QueueTrack[] {
-  if (!Array.isArray(raw)) return []
-  const tracks: QueueTrack[] = []
-  for (const item of raw) {
-    const track = parseTrack(item)
-    if (track) tracks.push(track)
-  }
-  return tracks
+  return trackListSchema.parse(raw)
 }
 
 export function parseParticipant(raw: unknown): RoomParticipant | null {
-  if (!isRecord(raw)) return null
-  const username = asString(raw.username)
-  if (!username) return null
-  return {
-    id: asNumber(raw.id),
-    username,
-    role: asString(raw.role, 'guest'),
-    userId: typeof raw.userId === 'string' && raw.userId ? raw.userId : null,
-  }
+  const result = participantSchema.safeParse(raw)
+  return result.success ? result.data : null
 }
 
 export function parseRoomState(raw: unknown): RoomState | null {
-  if (!isRecord(raw)) return null
-  const code = asString(raw.code)
-  if (!code) return null
-  const participants = Array.isArray(raw.participants)
-    ? raw.participants.map(parseParticipant).filter((p): p is RoomParticipant => p !== null)
-    : []
-  return {
-    serverTime: asNumber(raw.serverTime, Date.now()),
-    code,
-    id: asNumber(raw.id),
-    hostId: typeof raw.hostId === 'string' && raw.hostId ? raw.hostId : null,
-    playerUserId:
-      typeof raw.playerUserId === 'string' && raw.playerUserId ? raw.playerUserId : null,
-    mode: raw.mode === 'REMOTE' ? 'REMOTE' : 'PARTY',
-    isPlaying: raw.isPlaying === true,
-    startAt: asNumberOrNull(raw.startAt),
-    pausedAtPosition: Math.max(0, asNumber(raw.pausedAtPosition)),
-    currentTrack: parseTrack(raw.currentTrack),
-    queue: parseTrackList(raw.queue),
-    participants,
-  }
+  const result = roomStateSchema.safeParse(raw)
+  return result.success ? result.data : null
 }
 
 /** Parse a raw WebSocket frame; returns null for anything not understood. */
@@ -157,67 +207,57 @@ export function parseServerMessage(raw: string): ServerEvent | null {
   } catch {
     return null
   }
-  if (!isRecord(parsed)) return null
+  const envelope = envelopeSchema.safeParse(parsed)
+  if (!envelope.success) return null
 
-  const event = asString(parsed.event)
-  if (!event) return null
-  const data = isRecord(parsed.data) ? parsed.data : {}
-  const serverTime = asNumber(data.serverTime, Date.now())
+  const { event } = envelope.data
+  const data = envelope.data.data
 
-  if (event === 'ROOM_STATE') {
-    const state = parseRoomState(data)
-    return state ? { event, data: state } : null
-  }
-  if (event === 'SYNC_PLAY') {
-    return {
-      event,
-      data: {
-        serverTime,
-        videoId: asString(data.videoId),
-        startAt: asNumber(data.startAt),
-        pausedAtPosition: Math.max(0, asNumber(data.pausedAtPosition)),
-      },
+  switch (event) {
+    case 'ROOM_STATE': {
+      const result = roomStateSchema.safeParse(data)
+      return result.success ? { event, data: result.data } : null
     }
-  }
-  if (event === 'SYNC_PAUSE') {
-    return { event, data: { serverTime, pausedAtPosition: Math.max(0, asNumber(data.pausedAtPosition)) } }
-  }
-  if (event === 'QUEUE_SYNC') {
-    return { event, data: { serverTime, queue: parseTrackList(data.queue) } }
-  }
-  if (event === 'SKIP_VOTES_UPDATE') {
-    return {
-      event,
-      data: { serverTime, count: asNumber(data.count), required: asNumber(data.required) },
+    case 'SYNC_PLAY': {
+      const result = syncPlaySchema.safeParse(data)
+      return result.success ? { event, data: result.data } : null
     }
-  }
-  if (event === 'ROOM_SETTINGS_UPDATED') {
-    return {
-      event,
-      data: {
-        serverTime,
-        mode: data.mode === 'REMOTE' ? 'REMOTE' : 'PARTY',
-        playerUserId:
-          typeof data.playerUserId === 'string' && data.playerUserId ? data.playerUserId : null,
-      },
+    case 'SYNC_PAUSE': {
+      const result = syncPauseSchema.safeParse(data)
+      return result.success ? { event, data: result.data } : null
     }
+    case 'QUEUE_SYNC': {
+      const result = queueSyncSchema.safeParse(data)
+      return result.success ? { event, data: result.data } : null
+    }
+    case 'SKIP_VOTES_UPDATE': {
+      const result = skipVotesSchema.safeParse(data)
+      return result.success ? { event, data: result.data } : null
+    }
+    case 'ROOM_SETTINGS_UPDATED': {
+      const result = settingsSchema.safeParse(data)
+      return result.success ? { event, data: result.data } : null
+    }
+    case 'participant_joined': {
+      const result = joinedSchema.safeParse(data)
+      return result.success ? { event, data: result.data } : null
+    }
+    case 'participant_left':
+    case 'participant_kicked': {
+      const result = leftSchema.safeParse(data)
+      return result.success ? { event, data: result.data } : null
+    }
+    case 'host_transferred': {
+      const result = transferredSchema.safeParse(data)
+      return result.success ? { event, data: result.data } : null
+    }
+    case 'room_closed': {
+      const result = closedSchema.safeParse(data)
+      return result.success ? { event, data: result.data } : null
+    }
+    default:
+      return OTHER_EVENTS.has(event) ? { event: 'other', data } : null
   }
-  if (event === 'participant_joined') {
-    return { event, data: { serverTime, username: asString(data.username), role: asString(data.role, 'guest') } }
-  }
-  if (event === 'participant_left' || event === 'participant_kicked') {
-    return { event, data: { serverTime, username: asString(data.username) } }
-  }
-  if (event === 'host_transferred') {
-    return { event, data: { serverTime, username: asString(data.username), role: asString(data.role, 'host') } }
-  }
-  if (event === 'room_closed') {
-    return { event, data: { serverTime, code: asString(data.code) } }
-  }
-  if (OTHER_EVENTS.has(event)) {
-    return { event: 'other', data }
-  }
-  return null
 }
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'closed'

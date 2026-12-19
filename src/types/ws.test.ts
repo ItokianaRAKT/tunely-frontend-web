@@ -54,6 +54,23 @@ describe('parseServerMessage', () => {
     expect(state?.participants).toEqual([])
   })
 
+  it('filters invalid entries and falls back on unknown enum values', () => {
+    const state = parseRoomState({
+      code: 'ABC123',
+      mode: 'UNKNOWN',
+      participants: [
+        { id: 1, username: 'host', role: 'host', userId: 'user_host' },
+        { id: 2, username: '' },
+        'not a participant',
+      ],
+      queue: [track, { id: '' }],
+    })
+
+    expect(state?.mode).toBe('PARTY')
+    expect(state?.participants).toHaveLength(1)
+    expect(state?.queue).toHaveLength(1)
+  })
+
   it('rejects frames without a usable room code', () => {
     expect(parseServerMessage(frame('ROOM_STATE', { id: 3 }))).toBeNull()
     expect(parseServerMessage('not json')).toBeNull()
