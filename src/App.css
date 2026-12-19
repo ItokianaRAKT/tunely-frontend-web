@@ -1383,66 +1383,6 @@ dialog .mode-pick > p {
   color: #ff6b6b;
 }
 
-.rooms-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.room-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 20px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  transition: background 0.16s, border-color 0.16s;
-}
-
-.room-card:hover {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(242, 240, 233, 0.2);
-}
-
-.room-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.room-code {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font: 500 13px var(--mono);
-  color: var(--blue);
-}
-
-.room-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.room-meta b {
-  font: 400 14px var(--ui);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.room-meta small {
-  font-size: 12px;
-  color: var(--conc);
-}
-
 @media (max-width: 560px) {
   .home-head {
     flex-direction: column;
