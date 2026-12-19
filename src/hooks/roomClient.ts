@@ -124,9 +124,9 @@ export class RoomClient {
       return
     }
 
-    const ws = new WebSocket(
-      `${roomSocketUrl(this.code)}?token=${encodeURIComponent(token)}`,
-    )
+    // shortcut: the backend must negotiate the Clerk token as a WebSocket
+    // subprotocol; query-string auth is no longer sent.
+    const ws = new WebSocket(roomSocketUrl(this.code), token)
     this.socket = ws
 
     ws.onopen = () => {
