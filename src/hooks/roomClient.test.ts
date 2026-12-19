@@ -8,6 +8,7 @@ class FakeSocket {
   static instances: FakeSocket[] = []
 
   url: string
+  protocols: string | string[]
   readyState = 0
   sent: string[] = []
   onopen: (() => void) | null = null
@@ -15,8 +16,9 @@ class FakeSocket {
   onclose: ((event: { code: number }) => void) | null = null
   onerror: (() => void) | null = null
 
-  constructor(url: string) {
+  constructor(url: string, protocols: string | string[] = []) {
     this.url = url
+    this.protocols = protocols
     FakeSocket.instances.push(this)
   }
 
@@ -97,10 +99,12 @@ afterEach(() => {
 })
 
 describe('RoomClient', () => {
-  it('connects with the Clerk token and adopts the server room state', async () => {
+  it('connects with the Clerk token as a subprotocol and adopts the server room state', async () => {
     const { client, socket } = await connectClient()
 
-    expect(socket.url).toBe(`${roomSocketUrl('ABC123')}?token=jwt-token`)
+    expect(socket.url).toBe(roomSocketUrl('ABC123'))
+    expect(socket.url).not.toContain('token=')
+    expect(socket.protocols).toBe('jwt-token')
     expect(client.getSnapshot().status).toBe('connected')
 
     socket.emit('ROOM_STATE', roomState())
