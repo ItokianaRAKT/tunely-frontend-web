@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 /**
  * iTunes Search API client.
  *
@@ -20,32 +22,27 @@ export type ITunesTrack = {
   art?: string
 }
 
-type ITunesResponse = {
-  results?: unknown[]
-}
+const resultSchema = z.object({
+  trackName: z.string().trim().min(1),
+  artistName: z.string().trim().min(1),
+  trackTimeMillis: z.number().finite().positive(),
+  artworkUrl100: z.string().url().catch(''),
+  trackId: z.number().finite().catch(0),
+})
+
+const responseSchema = z.object({ results: z.array(z.unknown()).catch([]) })
 
 function toTrack(raw: unknown, index: number): ITunesTrack | null {
-  if (typeof raw !== 'object' || raw === null) return null
-  const item = raw as Record<string, unknown>
-
-  const title = item.trackName
-  const artist = item.artistName
-  const durationMs = item.trackTimeMillis
-  if (typeof title !== 'string' || !title.trim()) return null
-  if (typeof artist !== 'string' || !artist.trim()) return null
-  if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs <= 0) {
-    return null
-  }
-
-  const thumb = typeof item.artworkUrl100 === 'string' ? item.artworkUrl100 : ''
-  const art = thumb.replace('100x100bb', '600x600bb') || undefined
-  const id = typeof item.trackId === 'number' ? item.trackId : index
+  const result = resultSchema.safeParse(raw)
+  if (!result.success) return null
+  const item = result.data
+  const art = item.artworkUrl100.replace('100x100bb', '600x600bb') || undefined
 
   return {
-    id,
-    title: title.trim(),
-    artist: artist.trim(),
-    duration: Math.round(durationMs / 1000),
+    id: item.trackId || index,
+    title: item.trackName,
+    artist: item.artistName,
+    duration: Math.round(item.trackTimeMillis / 1000),
     art,
   }
 }
@@ -62,9 +59,11 @@ export async function searchITunes(
   const response = await fetch(`${SEARCH_URL}?${params.toString()}`, { signal })
   if (!response.ok) throw new Error(`iTunes search failed: ${response.status}`)
 
-  const payload = (await response.json()) as ITunesResponse
+  const parsed = responseSchema.safeParse(await response.json())
+  if (!parsed.success) return []
+
   const tracks: ITunesTrack[] = []
-  for (const [index, raw] of (payload.results ?? []).entries()) {
+  for (const [index, raw] of parsed.data.results.entries()) {
     const track = toTrack(raw, index)
     if (track) tracks.push(track)
   }
