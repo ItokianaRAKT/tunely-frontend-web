@@ -1,32 +1,50 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { UserButton } from '@clerk/react'
 import { Icon } from './Icon'
 import { ModeChoiceDialog } from './ModeChoiceDialog'
+import { errorMessage } from '../api/rooms'
 import { useApp } from '../context/app-context'
 
-const RECENT_ROOMS = [
-  { code: '#7F3Q', name: 'Vendredi Soir', date: 'Il y a 2 jours', participants: 4 },
-  { code: '#K9M2', name: 'Road Trip', date: 'La semaine dernière', participants: 3 },
-  { code: '#P4XW', name: 'Dimanche Chill', date: 'Il y a 3 semaines', participants: 5 },
-]
+const CODE_LENGTH = 6
+const CODE_PATTERN = /^[A-Z0-9]{6}$/
 
 export function HomePage() {
-  const { user, createRoom, enterRoom } = useApp()
+  const { user, createRoom, joinRoom } = useApp()
   const [joinCode, setJoinCode] = useState('')
-  const [joinError, setJoinError] = useState(false)
   const [creating, setCreating] = useState(false)
-  const joinRef = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  const handleJoin = (e: FormEvent) => {
-    e.preventDefault()
-    const raw = joinCode.trim().toUpperCase()
-    const code = raw.startsWith('#') ? raw : `#${raw}`
-    if (!/^#[A-Z0-9]{4}$/.test(code)) {
-      setJoinError(true)
+  const handleJoin = async (event: FormEvent) => {
+    event.preventDefault()
+    const code = joinCode.replace(/[^A-Z0-9]/g, '')
+    if (!CODE_PATTERN.test(code)) {
+      setError(`Le code comporte ${CODE_LENGTH} lettres ou chiffres.`)
       return
     }
-    enterRoom(code, 'guest')
+    setBusy(true)
+    setError(null)
+    try {
+      await joinRoom(code)
+    } catch (joinError) {
+      setError(errorMessage(joinError))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleCreate = async (playback: 'remote' | 'in-person') => {
+    setCreating(false)
+    setBusy(true)
+    setError(null)
+    try {
+      await createRoom(playback)
+    } catch (createError) {
+      setError(errorMessage(createError))
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -34,71 +52,65 @@ export function HomePage() {
       <header className="home-head">
         <div className="home-greeting">
           <div>
-            <h1>Bonjour, <b>{user?.name}</b></h1>
+            <h1>
+              Bonjour, <b>{user?.name}</b>
+            </h1>
             <p>Prêt à écouter ensemble ?</p>
           </div>
         </div>
         <div className="home-actions">
           <UserButton />
-          <button className="btn primary create-room" onClick={() => setCreating(true)}>
+          <button
+            className="btn primary create-room"
+            onClick={() => {
+              setError(null)
+              setCreating(true)
+            }}
+            disabled={busy}
+          >
             <Icon name="plus" style={{ width: 16, height: 16 }} />
             Créer une Room
           </button>
         </div>
       </header>
+
       <section className="home-section">
         <div className="section-head">
           <h2>Rejoindre une Room</h2>
         </div>
         <form onSubmit={handleJoin} className="join-form">
           <input
-            ref={joinRef}
             type="text"
             value={joinCode}
-            onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^#A-Z0-9]/g, ''))}
-            placeholder="Code (ex: #7F3Q)"
-            maxLength={5}
+            onChange={(event) => {
+              setJoinCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+              setError(null)
+            }}
+            placeholder="Code (ex: ABC123)"
+            maxLength={CODE_LENGTH}
             autoComplete="off"
+            aria-label="Code de la Room"
+            disabled={busy}
           />
-          {joinError && <p className="join-err">Format : # + 4 caractères</p>}
-          <button type="submit" className="btn" disabled={joinCode.replace('#', '').length < 4}>
-            Rejoindre
+          <button
+            type="submit"
+            className="btn"
+            disabled={busy || joinCode.length !== CODE_LENGTH}
+          >
+            {busy ? 'Connexion…' : 'Rejoindre'}
           </button>
         </form>
-      </section>
-
-      <section className="home-section">
-        <div className="section-head">
-          <h2>Mes Rooms récentes</h2>
-        </div>
-        <ul className="rooms-list">
-          {RECENT_ROOMS.map((r) => (
-            <li key={r.code} className="room-card">
-              <div className="room-info">
-                <div className="room-code">
-                  <Icon name="folder" style={{ width: 15, height: 15 }} />
-                  <span>{r.code}</span>
-                </div>
-                <div className="room-meta">
-                  <b>{r.name}</b>
-                  <small>{r.date} · {r.participants} participants</small>
-                </div>
-              </div>
-              <button className="btn ghost" onClick={() => enterRoom(r.code, 'host')}>
-                Ouvrir
-              </button>
-            </li>
-          ))}
-        </ul>
+        {error && (
+          <p className="join-err" role="alert">
+            {error}
+          </p>
+        )}
       </section>
 
       <ModeChoiceDialog
         open={creating}
         onClose={() => setCreating(false)}
-        onChoose={(playback) => {
-          createRoom(playback)
-          setCreating(false)
-        }}
+        onChoose={handleCreate}
       />
     </div>
   )

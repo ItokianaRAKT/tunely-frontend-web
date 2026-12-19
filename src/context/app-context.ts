@@ -1,10 +1,11 @@
-import { createContext, useContext } from 'react'
+import { create } from 'zustand'
+import { RoomClient } from '../hooks/roomClient'
+import type { RoomSocketApi } from '../hooks/useRoomSocket'
 import type { Participant } from '../data/participants'
-import type { Track } from '../data/tracks'
-import type { RoomSocketInstance } from '../hooks/useRoomSocket'
 
-export type Screen = 'login' | 'home' | 'room-host' | 'room-guest'
+export type Screen = 'login' | 'home' | 'room'
 
+/** UI names for the backend room modes (REMOTE / PARTY). */
 export type PlaybackMode = 'remote' | 'in-person'
 
 export type User = {
@@ -14,16 +15,11 @@ export type User = {
   color: string
 }
 
+/** The room this session is attached to; live details come from the socket. */
 export type Room = {
   code: string
+  name: string
   playback: PlaybackMode
-  mode: 'host' | 'guest'
-  hostId: string
-  ownerId: string
-  speakerId: string
-  participants: Participant[]
-  initialTracks: Track[]
-  backendCode?: string | null
 }
 
 export type AppContextValue = {
@@ -31,24 +27,52 @@ export type AppContextValue = {
   user: User | null
   userId: string | null
   room: Room | null
-  roomSocket: RoomSocketInstance
-  logout: () => void
-  createRoom: (playback: PlaybackMode) => void
-  enterRoom: (code: string, mode: 'host' | 'guest') => void
-  leaveRoom: () => void
-  dissolveRoom: () => void
-  setHost: (participantId: string) => void
-  delegateSpeaker: (participantId: string) => void
-  setBackendCode: (code: string) => void
-  getToken: () => Promise<string | null>
+  roomSocket: RoomSocketApi
+  createRoom: (playback: PlaybackMode) => Promise<void>
+  joinRoom: (code: string) => Promise<void>
+  leaveRoom: () => Promise<void>
+  clearRoom: () => void
+  dissolveRoom: () => Promise<void>
+  transferHost: (username: string) => Promise<void>
 }
 
-export const AppContext = createContext<AppContextValue | null>(null)
+const idleClient = new RoomClient()
+
+/** Placeholder used before the app syncs Clerk and the room socket. */
+const idleSocket: RoomSocketApi = {
+  status: 'idle',
+  closeReason: null,
+  clockOffset: 0,
+  room: null,
+  skipVotes: null,
+  sendPlay: idleClient.sendPlay.bind(idleClient),
+  sendPause: idleClient.sendPause.bind(idleClient),
+  sendSeek: idleClient.sendSeek.bind(idleClient),
+  sendHostSkip: idleClient.sendHostSkip.bind(idleClient),
+  sendVoteSkip: idleClient.sendVoteSkip.bind(idleClient),
+  sendAddTrack: idleClient.sendAddTrack.bind(idleClient),
+  sendVote: idleClient.sendVote.bind(idleClient),
+  sendRemoveTrack: idleClient.sendRemoveTrack.bind(idleClient),
+  sendKick: idleClient.sendKick.bind(idleClient),
+  sendSettings: idleClient.sendSettings.bind(idleClient),
+}
+
+export const useAppStore = create<AppContextValue>(() => ({
+  screen: 'login',
+  user: null,
+  userId: null,
+  room: null,
+  roomSocket: idleSocket,
+  createRoom: async () => {},
+  joinRoom: async () => {},
+  leaveRoom: async () => {},
+  clearRoom: () => {},
+  dissolveRoom: async () => {},
+  transferHost: async () => {},
+}))
 
 export function useApp() {
-  const ctx = useContext(AppContext)
-  if (!ctx) throw new Error('useApp must be used within AppProvider')
-  return ctx
+  return useAppStore()
 }
 
 /**
@@ -75,4 +99,10 @@ export function userFromClerkUser(user: {
     initials,
     color: '#000000',
   }
+}
+
+/** Participants as rendered by the room UI. */
+export type DisplayParticipant = Participant & {
+  /** Backend username, always present (used for kick / host transfer). */
+  username?: string
 }

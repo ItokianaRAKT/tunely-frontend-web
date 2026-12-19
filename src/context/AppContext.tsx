@@ -1,162 +1,134 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useAuth, useUser } from '@clerk/react'
-import { SEED_PARTICIPANTS } from '../data/participants'
-import type { Participant } from '../data/participants'
-import { SEED_TRACKS } from '../data/tracks'
+import {
+  createRoom as createRoomRequest,
+  deleteRoom,
+  getRoom,
+  joinRoom as joinRoomRequest,
+  leaveRoom as leaveRoomRequest,
+  transferHost as transferHostRequest,
+} from '../api/rooms'
 import { useRoomSocket } from '../hooks/useRoomSocket'
-import { AppContext, userFromClerkUser } from './app-context'
+import { userFromClerkUser, useAppStore } from './app-context'
 import type { PlaybackMode, Room, Screen, User } from './app-context'
 
 const COLORS = ['#3b3d40', '#244cff', '#6a6b6d', '#8a8b8d', '#a5a6a8', '#c2c3c5']
-const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 
-function buildCode() {
-  let code = '#'
-  for (let i = 0; i < 4; i += 1) {
-    code += ALPHABET[Math.floor(Math.random() * ALPHABET.length)]
-  }
-  return code
-}
-
-function normalizeCode(value: string) {
-  const raw = value.trim().toUpperCase()
-  return raw.startsWith('#') ? raw : `#${raw}`
-}
-
-function participantsFor(user: User): Participant[] {
-  const me: Participant = {
-    id: user.id,
-    name: user.name,
-    initials: user.initials,
-    color: user.color,
-  }
-
-  return [me, ...SEED_PARTICIPANTS.filter((person) => person.id !== user.id)]
+function colorFor(id: string) {
+  let hash = 0
+  for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  return COLORS[hash % COLORS.length]
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const { isLoaded: authLoaded, isSignedIn, signOut, getToken } = useAuth()
+  const { isSignedIn, getToken } = useAuth()
   const { user: clerkUser } = useUser()
-
-  const [screen, setScreen] = useState<Screen>('login')
-  const [user, setUser] = useState<User | null>(null)
   const [room, setRoom] = useState<Room | null>(null)
-  const roomSocket = useRoomSocket(room?.code ?? null)
-  const hasInitialized = useRef(false)
+  const pendingModeRef = useRef<PlaybackMode | null>(null)
 
+  // The signed-in profile is derived from Clerk, so signing in or out
+  // navigates immediately without a one-shot initialisation.
+  const user: User | null =
+    isSignedIn && clerkUser
+      ? {
+          ...userFromClerkUser(clerkUser),
+          color: colorFor(clerkUser.id),
+        }
+      : null
+  const userId = user?.id ?? null
+  const screen: Screen = !user ? 'login' : room ? 'room' : 'home'
+
+  const roomSocket = useRoomSocket(user && room ? room.code : null, getToken)
+  const { room: liveRoom, status, sendSettings } = roomSocket
+
+  // Apply the mode picked when the room was created, as soon as the host's
+  // socket is connected. Joining a room never overrides its current mode.
   useEffect(() => {
-    if (!authLoaded) return
-    if (hasInitialized.current) return
-    hasInitialized.current = true
-
-    const nextUser =
-      isSignedIn && clerkUser
-        ? {
-            ...userFromClerkUser(clerkUser),
-            color: COLORS[Math.abs(clerkUser.id.length) % COLORS.length],
-          }
-        : null
-    const nextScreen = isSignedIn && clerkUser ? 'home' : 'login'
-    setUser(nextUser)
-    setScreen(nextScreen)
-  }, [authLoaded, isSignedIn, clerkUser])
-
-  const logout = useCallback(() => {
-    void signOut()
-    setUser(null)
-    setRoom(null)
-    setScreen('login')
-  }, [signOut])
+    const pending = pendingModeRef.current
+    if (!pending || status !== 'connected' || !liveRoom || !userId) return
+    if (liveRoom.hostId !== userId) {
+      pendingModeRef.current = null
+      return
+    }
+    const mode = pending === 'remote' ? 'REMOTE' : 'PARTY'
+    const playerUserId = mode === 'PARTY' ? userId : null
+    if (liveRoom.mode === mode && liveRoom.playerUserId === playerUserId) {
+      pendingModeRef.current = null
+      return
+    }
+    if (sendSettings({ mode, playerUserId })) pendingModeRef.current = null
+  }, [liveRoom, status, userId, sendSettings])
 
   const createRoom = useCallback(
-    (playback: PlaybackMode) => {
-      if (!user) return
-      setRoom({
-        code: buildCode(),
-        playback,
-        mode: 'host',
-        hostId: user.id,
-        ownerId: user.id,
-        speakerId: user.id,
-        participants: participantsFor(user),
-        initialTracks: [],
-      })
-      setScreen('room-host')
+    async (playback: PlaybackMode) => {
+      const token = await getToken()
+      if (!token) throw new Error('Session expirée, reconnectez-vous.')
+      const summary = await createRoomRequest(token, `Room de ${user?.name ?? 'Tunely'}`)
+      pendingModeRef.current = playback
+      setRoom({ code: summary.code, name: summary.name, playback })
     },
-    [user],
+    [getToken, user?.name],
   )
 
-  const enterRoom = useCallback(
-    (code: string, mode: 'host' | 'guest') => {
-      if (!user) return
-      const hostId = mode === 'host' ? user.id : SEED_PARTICIPANTS[0].id
-      setRoom({
-        code: normalizeCode(code),
-        playback: 'in-person',
-        mode,
-        hostId,
-        ownerId: hostId,
-        speakerId: hostId,
-        participants: participantsFor(user),
-        initialTracks: SEED_TRACKS,
-      })
-      setScreen(mode === 'host' ? 'room-host' : 'room-guest')
+  const joinRoom = useCallback(
+    async (code: string) => {
+      const token = await getToken()
+      if (!token) throw new Error('Session expirée, reconnectez-vous.')
+      await joinRoomRequest(token, code)
+      const detail = await getRoom(token, code).catch(() => null)
+      setRoom({ code, name: detail?.name ?? 'Tunely', playback: 'in-person' })
     },
-    [user],
+    [getToken],
   )
 
-  const leaveRoom = useCallback(() => {
+  const leaveRoom = useCallback(async () => {
+    if (!room) return
+    const token = await getToken()
+    try {
+      if (token) await leaveRoomRequest(token, room.code)
+    } finally {
+      setRoom(null)
+    }
+  }, [getToken, room])
+
+  const clearRoom = useCallback(() => {
     setRoom(null)
-    setScreen('home')
   }, [])
 
-  const dissolveRoom = useCallback(() => {
-    if (!room || !user || room.ownerId !== user.id) return
+  const dissolveRoom = useCallback(async () => {
+    if (!room) return
+    const token = await getToken()
+    if (!token) throw new Error('Session expirée, reconnectez-vous.')
+    await deleteRoom(token, room.code)
     setRoom(null)
-    setScreen('home')
-  }, [room, user])
+  }, [getToken, room])
 
-  const setHost = useCallback((participantId: string) => {
-    setRoom((current) =>
-      current ? { ...current, hostId: participantId } : current,
-    )
-  }, [])
-
-  const delegateSpeaker = useCallback((participantId: string) => {
-    setRoom((current) =>
-      current && current.playback === 'in-person'
-        ? { ...current, speakerId: participantId }
-        : current,
-    )
-  }, [])
-
-  const setBackendCode = useCallback((code: string) => {
-    setRoom((current) =>
-      current ? { ...current, backendCode: code } : current,
-    )
-  }, [])
-
-  return (
-    <AppContext.Provider
-      value={{
-        screen,
-        user,
-        userId: user?.id ?? null,
-        room,
-        roomSocket,
-        logout,
-        createRoom,
-        enterRoom,
-        leaveRoom,
-        dissolveRoom,
-        setHost,
-        delegateSpeaker,
-        setBackendCode,
-        getToken,
-      }}
-    >
-      {children}
-    </AppContext.Provider>
+  const transferHost = useCallback(
+    async (username: string) => {
+      if (!room) return
+      const token = await getToken()
+      if (!token) throw new Error('Session expirée, reconnectez-vous.')
+      await transferHostRequest(token, room.code, username)
+    },
+    [getToken, room],
   )
+
+  useLayoutEffect(() => {
+    useAppStore.setState({
+      screen,
+      user,
+      userId,
+      room,
+      roomSocket,
+      createRoom,
+      joinRoom,
+      leaveRoom,
+      clearRoom,
+      dissolveRoom,
+      transferHost,
+    })
+  })
+
+  return <>{children}</>
 }

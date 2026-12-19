@@ -1,334 +1,134 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { GRADIENTS } from '../data/tracks'
-import type { NewTrack, Track } from '../data/tracks'
-import type { AdoptedVideo } from '../api/tunely'
 import { useYouTubePlayer } from './useYouTubePlayer'
+import type { RoomState } from '../types/ws'
 
-type Notify = (message: string) => void
-
-type RemoteSyncState = {
-  mode: 'PARTY' | 'REMOTE' | null
-  isPlaying: boolean
-  startAt: number | null
-  clockOffset: number
-  pausedAtPosition?: number | null
-  serverTime: number
-}
+const TICK_MS = 250
+const DRIFT_MS = 4000
+const DRIFT_TOLERANCE = 1.5
 
 type PlayerOptions = {
-  youtube?: boolean
-  shouldPlayAudio?: boolean
-  roomSync?: RemoteSyncState | null
-  adopt?: (track: Track) => Promise<AdoptedVideo | null>
+  state: RoomState | null
+  /** Milliseconds to add to `Date.now()` to get the server clock. */
+  clockOffset: number
+  /** False on a phone that must stay silent (PARTY mode, another speaker). */
+  shouldPlayAudio: boolean
+  /** Host only: called when the local YouTube player reaches the end. */
+  onEnded?: () => void
+  onError?: () => void
+  onPlayBlocked?: () => void
 }
 
-function initialTime(tracks: Track[]) {
-  return tracks.length > 0 ? 102 : 0
-}
+/**
+ * Server-driven playback.
+ *
+ * The room state is the only source of truth: the displayed position is
+ * derived from the server's `startAt` / `pausedAtPosition` and the estimated
+ * clock offset. The YouTube player only executes that position.
+ */
+export function usePlayer({
+  state,
+  clockOffset,
+  shouldPlayAudio,
+  onEnded,
+  onError,
+  onPlayBlocked,
+}: PlayerOptions) {
+  const track = state?.currentTrack ?? null
+  const [now, setNow] = useState(() => Date.now())
+  const [youtubeDurations, setYoutubeDurations] = useState<Record<string, number>>({})
+  const trackIdRef = useRef<string | null>(null)
 
-export function usePlayer(
-  notify: Notify,
-  initialTracks: Track[],
-  options: PlayerOptions = {},
-) {
-  const { youtube = false, shouldPlayAudio = true, roomSync = null, adopt } = options
-  const [tracks, setTracks] = useState(initialTracks)
-  const [currentIndex, setCurrentIndex] = useState(0)
-  const [playing, setPlaying] = useState(initialTracks.length > 0)
-  const [time, setTime] = useState(initialTime(initialTracks))
-  const [newIndex, setNewIndex] = useState<number | null>(null)
-
-  const track = tracks[currentIndex]
-
-  const upcomingIndex = useMemo(() => {
-    const next = currentIndex + 1
-    return next < tracks.length ? next : -1
-  }, [tracks.length, currentIndex])
-
-  const latestRef = useRef({ time, track, currentIndex, tracks, upcomingIndex })
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), TICK_MS)
+    return () => window.clearInterval(id)
+  }, [])
 
   useLayoutEffect(() => {
-    latestRef.current = { time, track, currentIndex, tracks, upcomingIndex }
+    trackIdRef.current = track?.id ?? null
   })
+
+  const handleTick = useCallback((_time: number, duration: number) => {
+    const id = trackIdRef.current
+    if (!id || duration <= 0) return
+    setYoutubeDurations((current) =>
+      Math.abs((current[id] ?? 0) - duration) > 1 ? { ...current, [id]: duration } : current,
+    )
+  }, [])
+
+  const yt = useYouTubePlayer({
+    enabled: shouldPlayAudio && !!track?.videoId,
+    onTick: handleTick,
+    onEnded: () => onEnded?.(),
+    onError: () => onError?.(),
+    onPlayingChange: () => undefined,
+    onPlayBlocked: () => onPlayBlocked?.(),
+  })
+
+  const serverPosition =
+    state?.isPlaying && state.startAt != null
+      ? (now + clockOffset - state.startAt) / 1000
+      : (state?.pausedAtPosition ?? 0)
+
+  const duration = track
+    ? track.durationSeconds > 0
+      ? track.durationSeconds
+      : (youtubeDurations[track.id] ?? 0)
+    : 0
+
+  const time = useMemo(() => {
+    const position = Math.max(0, serverPosition)
+    return duration > 0 ? Math.min(position, duration) : position
+  }, [duration, serverPosition])
 
   const lastCuedRef = useRef<string | null>(null)
 
-  const [prevInitialTracks, setPrevInitialTracks] = useState(initialTracks)
-  if (prevInitialTracks !== initialTracks) {
-    setPrevInitialTracks(initialTracks)
-    setTracks(initialTracks)
-    setCurrentIndex(0)
-    setTime(initialTime(initialTracks))
-    setPlaying(initialTracks.length > 0)
-    setNewIndex(null)
-  }
-
+  // Load the current video, then follow the server's play / pause / position.
   useEffect(() => {
-    lastCuedRef.current = null
-  }, [initialTracks])
-
-  const advanceTrack = useCallback(() => {
-    const latest = latestRef.current
-    if (!latest.track) return
-    if (latest.currentIndex === latest.tracks.length - 1) {
-      setTime(latest.track.duration)
-      setPlaying(false)
-      return
-    }
-    const finishedIndex = latest.currentIndex
-    setTracks((list) => list.filter((_, index) => index !== finishedIndex))
-    setCurrentIndex(finishedIndex)
-    setTime(0)
-    setNewIndex((value) => {
-      if (value === null || value === finishedIndex) return null
-      return value > finishedIndex ? value - 1 : value
-    })
-  }, [])
-
-  const handleTick = useCallback(
-    (playerTime: number, playerDuration: number) => {
-      if (!latestRef.current.track?.youtubeId) return
-      setTime(playerTime)
-      setTracks((list) => {
-        const index = latestRef.current.currentIndex
-        const current = list[index]
-        if (!current || current.duration === playerDuration) return list
-        return list.map((item, i) =>
-          i === index ? { ...item, duration: playerDuration } : item,
-        )
-      })
-    },
-    [],
-  )
-
-  const handleError = useCallback(() => {
-    if (!latestRef.current.track?.youtubeId) return
-    notify('Lecture YouTube indisponible · lecture simulée')
-    setTracks((list) => {
-      const index = latestRef.current.currentIndex
-      const current = list[index]
-      if (!current?.youtubeId) return list
-      return list.map((item, i) =>
-        i === index ? { ...item, youtubeId: undefined } : item,
-      )
-    })
-  }, [notify])
-
-  const yt = useYouTubePlayer({
-    enabled: youtube && shouldPlayAudio,
-    onTick: handleTick,
-    onEnded: () => {
-      if (latestRef.current.track?.youtubeId) advanceTrack()
-    },
-    onError: handleError,
-    onPlayingChange: (value) => {
-      if (latestRef.current.track?.youtubeId) setPlaying(value)
-    },
-    onPlayBlocked: () => {
-      if (latestRef.current.track?.youtubeId) setPlaying(false)
-    },
-  })
-
-  // The adopter identity may change (backend room created mid-flight); keep
-  // it in a ref so a track is only ever adopted by a single request.
-  const adoptRef = useRef(adopt)
-  useLayoutEffect(() => {
-    adoptRef.current = adopt
-  })
-
-  useEffect(() => {
-    const resolve = adoptRef.current
-    if (!youtube || !resolve || !track || track.youtubeId) return
-    let cancelled = false
-    void resolve(track)
-      .then((video) => {
-        if (!video || cancelled) return
-        setTracks((list) => {
-          const index = latestRef.current.currentIndex
-          const current = list[index]
-          if (!current || current.title !== track.title || current.youtubeId) {
-            return list
-          }
-          return list.map((item, i) =>
-            i === index
-              ? {
-                  ...item,
-                  youtubeId: video.youtubeId,
-                  duration: video.duration ?? item.duration,
-                }
-              : item,
-          )
-        })
-      })
-      .catch(() => undefined)
-    return () => {
-      cancelled = true
-    }
-  }, [youtube, track])
-
-  useEffect(() => {
+    const videoId = track?.videoId
     if (!yt) return
-    const videoId = track?.youtubeId
     if (!videoId) {
       lastCuedRef.current = null
       yt.pause()
       return
     }
-    if (lastCuedRef.current === videoId) return
-    lastCuedRef.current = videoId
-    const startAt = latestRef.current.time
-    yt.cue(videoId)
-    if (startAt > 1) yt.seek(startAt)
-    if (playing) yt.play()
-  }, [yt, track?.youtubeId, playing])
-
-  useEffect(() => {
-    if (!roomSync || roomSync.mode !== 'REMOTE' || !track?.youtubeId || !shouldPlayAudio || !yt) {
-      return undefined
+    if (lastCuedRef.current !== videoId) {
+      lastCuedRef.current = videoId
+      yt.cue(videoId)
     }
-
-    if (!roomSync.isPlaying || roomSync.startAt == null) {
-      if (typeof roomSync.pausedAtPosition === 'number') {
-        setTime(roomSync.pausedAtPosition)
-      }
-      setPlaying(false)
-      yt.pause()
-      return undefined
-    }
-
-    const targetPosition = ((Date.now() + roomSync.clockOffset) - roomSync.startAt) / 1000
-    const resolvedPosition = Math.max(0, targetPosition)
-    setTime(resolvedPosition)
-    setPlaying(true)
-
-    if (targetPosition < 0) {
-      const delayMs = Math.abs(targetPosition) * 1000
-      yt.cue(track.youtubeId)
-      const timer = window.setTimeout(() => {
-        yt.seek(0, true)
-        yt.play()
-      }, delayMs)
-      return () => window.clearTimeout(timer)
-    }
-
-    yt.seek(resolvedPosition, true)
-    yt.play()
-    return undefined
-  }, [roomSync, shouldPlayAudio, track?.youtubeId, yt])
-
-  useEffect(() => {
-    if (!roomSync || roomSync.mode !== 'REMOTE' || !track?.youtubeId || !shouldPlayAudio || !yt) {
-      return undefined
-    }
-    if (!roomSync.isPlaying || roomSync.startAt == null) return undefined
-
-    const startAt = roomSync.startAt
-    if (startAt == null) return undefined
-
-    const interval = window.setInterval(() => {
-      const targetPosition = ((Date.now() + roomSync.clockOffset) - startAt) / 1000
-      const currentTime = yt.getCurrentTime()
-      if (Math.abs(currentTime - targetPosition) > 1.5) {
-        yt.seek(Math.max(0, targetPosition), true)
-      }
-    }, 5000)
-
-    return () => window.clearInterval(interval)
-  }, [roomSync, shouldPlayAudio, track?.youtubeId, yt])
-
-  useEffect(() => {
-    if (!playing) return
-    const id = window.setInterval(() => {
-      const latest = latestRef.current
-      if (!latest.track) {
-        setPlaying(false)
-        return
-      }
-      if (youtube && latest.track.youtubeId) return
-      const nextTime = latest.time + 0.25
-      if (nextTime < latest.track.duration) {
-        setTime(nextTime)
-        return
-      }
-      advanceTrack()
-    }, 250)
-    return () => window.clearInterval(id)
-  }, [playing, youtube, advanceTrack])
-
-  const togglePlay = useCallback(() => {
-    if (!track) return
-    if (youtube && track.youtubeId && yt) {
-      if (playing) {
-        yt.pause()
-        setPlaying(false)
-      } else {
-        yt.play()
-        setPlaying(true)
-      }
+    if (state?.isPlaying && state.startAt != null) {
+      const target = Math.max(0, (Date.now() + clockOffset - state.startAt) / 1000)
+      if (Math.abs(yt.getCurrentTime() - target) > 1) yt.seek(target)
+      yt.play()
       return
     }
-    if (!playing && time >= track.duration) setTime(0)
-    setPlaying((value) => !value)
-  }, [playing, time, track, youtube, yt])
+    yt.pause()
+    yt.seek(state?.pausedAtPosition ?? 0)
+  }, [
+    yt,
+    track?.videoId,
+    state?.isPlaying,
+    state?.startAt,
+    state?.pausedAtPosition,
+    clockOffset,
+  ])
 
-  const pausePlayback = useCallback(() => {
-    setPlaying(false)
-    yt?.pause()
-  }, [yt])
-
-  const seekTo = useCallback(
-    (seconds: number) => {
-      if (!track) return
-      const clamped = Math.max(0, Math.min(track.duration, seconds))
-      if (youtube && track.youtubeId && yt) {
-        yt.seek(clamped)
-        setTime(clamped)
-        return
-      }
-      setTime(clamped)
-    },
-    [track, youtube, yt],
-  )
-
-  const addTrack = useCallback(
-    (input: NewTrack) => {
-      // iTunes selections carry the official length; manual entries get the
-      // mock filler and must never be reported back as an expected duration.
-      const duration = input.duration ?? 180 + Math.floor(Math.random() * 121)
-      const gradient = GRADIENTS[tracks.length % GRADIENTS.length]
-      const wasEmpty = tracks.length === 0
-      setTracks((list) => [
-        ...list,
-        {
-          title: input.title,
-          artist: input.artist,
-          duration,
-          gradient,
-          art: input.art,
-          official: input.duration !== undefined,
-        },
-      ])
-      setNewIndex(tracks.length)
-      if (wasEmpty) {
-        setTime(0)
-        setPlaying(true)
-      }
-      notify(`« ${input.title} » ajouté à la file`)
-    },
-    [tracks.length, notify],
-  )
+  // Correct slow drift while a track plays without restarting it.
+  useEffect(() => {
+    if (!yt || !state?.isPlaying || state.startAt == null) return undefined
+    const startAt = state.startAt
+    const id = window.setInterval(() => {
+      const target = Math.max(0, (Date.now() + clockOffset - startAt) / 1000)
+      if (Math.abs(yt.getCurrentTime() - target) > DRIFT_TOLERANCE) yt.seek(target)
+    }, DRIFT_MS)
+    return () => window.clearInterval(id)
+  }, [yt, state?.isPlaying, state?.startAt, clockOffset])
 
   return {
-    tracks,
     track,
-    currentIndex,
-    upcomingIndex,
     time,
-    playing,
-    togglePlay,
-    pausePlayback,
-    seekTo,
-    addTrack,
-    newIndex,
+    duration,
+    playing: state?.isPlaying ?? false,
+    /** A user gesture may be needed to let the browser play audio. */
+    resumeAudio: yt ? yt.play : undefined,
   }
 }

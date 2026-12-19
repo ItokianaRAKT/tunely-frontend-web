@@ -7,22 +7,17 @@ type SidebarProps = {
   playback: PlaybackMode
   canDissolve?: boolean
   onCopy: () => void
-  onCreate: () => void
   onNav: (label: string) => void
   onDissolve?: () => void
 }
 
-const NAV_ITEMS: { label: string; icon: IconName }[] = [
-  { label: 'Accueil', icon: 'home' },
-  { label: 'Mes Rooms', icon: 'folder' },
-]
+const NAV_ITEMS: { label: string; icon: IconName }[] = [{ label: 'Accueil', icon: 'home' }]
 
 export function Sidebar({
   code,
   playback,
   canDissolve = false,
   onCopy,
-  onCreate,
   onNav,
   onDissolve,
 }: SidebarProps) {
@@ -84,10 +79,6 @@ export function Sidebar({
             {label}
           </button>
         ))}
-        <button onClick={onCreate}>
-          <Icon name="plus" />
-          Créer une Room
-        </button>
       </nav>
       <div className="sart" aria-hidden="true">
         <svg viewBox="0 0 184 170" preserveAspectRatio="xMidYMax slice">

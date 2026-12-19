@@ -1,58 +1,73 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Icon } from './Icon'
 import { Artwork } from './Artwork'
-import type { Track } from '../data/tracks'
 
 export type Vote = 'up' | 'down'
 
+type QueueTrackLike = {
+  id: string
+  title: string
+  artist: string
+  duration?: number
+  art?: string
+  gradient?: string
+  score?: number
+}
+
 type QueuePanelProps = {
-  tracks: Track[]
+  tracks: QueueTrackLike[]
   currentIndex: number
-  newIndex: number | null
   votes: Record<string, Vote>
+  skipVotes?: { count: number; required: number } | null
+  participantCount: number
   canAdd?: boolean
+  canRemove?: boolean
+  canQuit?: boolean
   open: boolean
   onToggle: () => void
-  onVote: (index: number, vote: Vote) => void
+  onVote: (trackId: string, vote: Vote) => void
+  onVoteSkip: () => void
   onAdd: () => void
+  onRemove?: (trackId: string) => void
   onQuit: () => void
 }
 
 export function QueuePanel({
   tracks,
   currentIndex,
-  newIndex,
   votes,
+  skipVotes = null,
+  participantCount,
   canAdd = true,
+  canRemove = false,
+  canQuit = true,
   open,
   onToggle,
   onVote,
+  onVoteSkip,
   onAdd,
+  onRemove,
   onQuit,
 }: QueuePanelProps) {
   const listRef = useRef<HTMLUListElement>(null)
-  const [voting, setVoting] = useState<number | null>(null)
-  const [prevCount, setPrevCount] = useState(tracks.length)
-  if (prevCount !== tracks.length) {
-    setPrevCount(tracks.length)
-    setVoting(null)
-  }
-
-  useEffect(() => {
-    if (newIndex === null) return
-    const list = listRef.current
-    if (list) list.scrollTop = list.scrollHeight
-  }, [newIndex])
+  const [voting, setVoting] = useState<string | null>(null)
 
   return (
     <div className={open ? 'right qopen' : 'right'}>
       <div className="who">
         <span>
           <Icon name="users" />
-          4 participants
+          {participantCount} participant{participantCount > 1 ? 's' : ''}
         </span>
-        <button className="ghost" onClick={onQuit}>
+        <button
+          className="ghost"
+          onClick={onQuit}
+          disabled={!canQuit}
+          title={
+            canQuit ? undefined : "Transférez le rôle d'hôte avant de quitter la Room"
+          }
+        >
           <Icon name="exit" />
           Quitter la Room
         </button>
@@ -77,26 +92,38 @@ export function QueuePanel({
           </button>
         )}
       </div>
+      <div className="skipbar">
+        <button className="ghost" onClick={onVoteSkip}>
+          <Icon name="skip" />
+          Passer
+        </button>
+        {skipVotes && (
+          <span>
+            {skipVotes.count}/{skipVotes.required}
+          </span>
+        )}
+      </div>
       <ul className="ql" id="ql" ref={listRef}>
         {tracks.length === 0 && (
           <li className="qempty">File vide · ajoutez un titre pour commencer</li>
         )}
         {tracks.map((track, index) => (
-          <li
-            key={index}
-            className={index === newIndex ? 'new' : undefined}
-          >
+          <li key={track.id}>
             <button
               className="row"
               aria-current={index === currentIndex ? 'true' : undefined}
-              aria-expanded={voting === index}
+              aria-expanded={voting === track.id}
               onClick={() =>
-                setVoting((current) => (current === index ? null : index))
+                setVoting((current) => (current === track.id ? null : track.id))
               }
             >
               <span
                 className="th"
-                style={{ '--g': track.gradient } as CSSProperties}
+                style={{
+                  '--g':
+                    track.gradient ??
+                    'linear-gradient(135deg,#d8d6cf,#3a3b3d 60%,#111315)',
+                } as CSSProperties}
               >
                 <Artwork src={track.art} />
               </span>
@@ -104,7 +131,13 @@ export function QueuePanel({
                 <b>{track.title}</b>
                 <small>{track.artist}</small>
               </span>
-              {index === currentIndex && voting !== index && (
+              {(track.score ?? 0) !== 0 && (
+                <span className="qscore" aria-label={`Score ${track.score}`}>
+                  {(track.score ?? 0) > 0 ? '+' : ''}
+                  {track.score}
+                </span>
+              )}
+              {index === currentIndex && voting !== track.id && (
                 <span className="eq" aria-label="En cours">
                   <s />
                   <s />
@@ -112,24 +145,33 @@ export function QueuePanel({
                 </span>
               )}
             </button>
-            {voting === index && (
+            {voting === track.id && (
               <span className="vote">
                 <button
                   className="like"
                   aria-label={`Voter pour ${track.title}`}
-                  aria-pressed={votes[track.title] === 'up'}
-                  onClick={() => onVote(index, 'up')}
+                  aria-pressed={votes[track.id] === 'up'}
+                  onClick={() => onVote(track.id, 'up')}
                 >
                   <Icon name="like" />
                 </button>
                 <button
                   className="dislike"
                   aria-label={`Voter contre ${track.title}`}
-                  aria-pressed={votes[track.title] === 'down'}
-                  onClick={() => onVote(index, 'down')}
+                  aria-pressed={votes[track.id] === 'down'}
+                  onClick={() => onVote(track.id, 'down')}
                 >
                   <Icon name="dislike" />
                 </button>
+                {canRemove && onRemove && index !== currentIndex && (
+                  <button
+                    className="rm"
+                    aria-label={`Retirer ${track.title} de la file`}
+                    onClick={() => onRemove(track.id)}
+                  >
+                    <Icon name="trash" />
+                  </button>
+                )}
               </span>
             )}
           </li>
