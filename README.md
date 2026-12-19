@@ -18,7 +18,7 @@ Variables dans `.env.local` :
 | `VITE_API_URL` | Base HTTP de l’API, `http://localhost:8000` par défaut. |
 | `VITE_WS_URL` | Origine WebSocket, déduite de `VITE_API_URL` si absente. |
 
-L’application appelle `POST /rooms/`, `/rooms/{code}/join|leave|transfer`, `GET /rooms/{code}`, `DELETE /rooms/{code}` et `/rooms/{code}/ws?token=…`. Le token Clerk est envoyé en `Authorization: Bearer` sur HTTP.
+L’application appelle `POST /rooms/`, `/rooms/{code}/join|leave|transfer`, `GET /rooms/{code}`, `DELETE /rooms/{code}` et `/rooms/{code}/ws`. Le token Clerk est envoyé en `Authorization: Bearer` sur HTTP et comme unique sous-protocole (`Sec-WebSocket-Protocol`) lors du handshake WebSocket : il n’apparaît jamais dans l’URL. Le backend doit négocier ce sous-protocole pour authentifier la connexion.
 
 ## Scripts
 
