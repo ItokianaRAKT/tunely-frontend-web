@@ -15,7 +15,7 @@ if (!publishableKey) {
   )
 }
 
-const clerkAppearance = { baseTheme: dark } as any
+const clerkAppearance = { theme: dark }
 
 const clerkLocalization = {
   signIn: {

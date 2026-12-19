@@ -10,6 +10,8 @@ type StageProps = {
   time: number
   readOnly?: boolean
   canTogglePlayback?: boolean
+  /** Host may start the queue even when nothing is playing yet. */
+  canStart?: boolean
   banner?: string
   onTogglePlay: () => void
   onSeek: (seconds: number) => void
@@ -27,6 +29,7 @@ export function Stage({
   time,
   readOnly = false,
   canTogglePlayback = false,
+  canStart = false,
   banner,
   onTogglePlay,
   onSeek,
@@ -190,6 +193,19 @@ export function Stage({
         <>
           <h1>Rien en cours</h1>
           <h2>Ajoutez un titre à la file pour lancer la session</h2>
+          {canTogglePlayback && canStart && (
+            <div className="ctl">
+              <button
+                className="pp play-only"
+                aria-label="Lancer la lecture"
+                onClick={onTogglePlay}
+              >
+                <svg className="pl" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              </button>
+            </div>
+          )}
         </>
       )}
     </section>

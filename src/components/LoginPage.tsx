@@ -1,9 +1,7 @@
 import { SignIn, UserButton, useAuth, useUser } from '@clerk/react'
 import { dark } from '@clerk/themes'
 
-const signInAppearance = {
-  baseTheme: dark,
-} as any
+const signInAppearance = { theme: dark }
 
 export function LoginPage() {
   const { isLoaded, isSignedIn } = useAuth()
