@@ -272,18 +272,22 @@ export function RoomPage() {
   }, [dissolveRoom, isHost, showToast])
 
   const addTrack = useCallback(
-    (input: NewTrack) => {
+    (inputs: NewTrack[]) => {
       setAdding(false)
-      const sent = sendAddTrack({
-        title: input.title.trim(),
-        artist: input.artist.trim(),
-        durationSeconds: input.duration,
-        artworkUrl: input.art,
-      })
+      const sent = inputs.filter((input) =>
+        sendAddTrack({
+          title: input.title.trim(),
+          artist: input.artist.trim(),
+          durationSeconds: input.duration,
+          artworkUrl: input.art,
+        }),
+      ).length
       showToast(
-        sent
-          ? 'Titre envoyé · la file se met à jour'
-          : 'Connexion perdue · ajout impossible',
+        sent === 0
+          ? 'Connexion perdue · ajout impossible'
+          : sent === 1
+            ? 'Titre envoyé · la file se met à jour'
+            : `${sent} titres envoyés · la file se met à jour`,
       )
     },
     [sendAddTrack, showToast],
