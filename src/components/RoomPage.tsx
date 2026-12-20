@@ -375,10 +375,37 @@ export function RoomPage() {
 
   const connecting = status === 'connecting' || status === 'reconnecting' || (status === 'connected' && !liveRoom)
 
+  if (status === 'closed' && closeReason) {
+    return (
+      <>
+        <IconSprite />
+        <main className="shell paused" id="app">
+          <div className="room-state" role="status" aria-live="polite">
+            <div className="room-state-card">
+              <p className="eyebrow">Room</p>
+              <h2>{closedTitle}</h2>
+              <p className="room-state-sub">
+                {closeReason === 'auth'
+                  ? 'Reconnectez-vous pour continuer.'
+                  : 'Vous pouvez revenir à l’accueil.'}
+              </p>
+              <button className="btn primary" onClick={clearRoom}>Retour à l’accueil</button>
+            </div>
+          </div>
+        </main>
+      </>
+    )
+  }
+
   return (
     <>
       <IconSprite />
       <main className={player.playing ? 'shell' : 'shell paused'} id="app">
+        {connecting && (
+          <div className="room-banner room-banner-connecting" role="status" aria-live="polite">
+            Connexion à la room…
+          </div>
+        )}
         <Sidebar
           code={code}
           playback={playback}
