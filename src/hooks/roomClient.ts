@@ -320,7 +320,7 @@ export class RoomClient {
    * Start (or resume) a track. The backend resets `startAt` on HOST_PLAY, so
    * a non-zero resume position also needs a HOST_SEEK to keep the position.
    */
-  sendPlay(track: QueueTrack, position: number) {
+  sendPlay = (track: QueueTrack, position: number) => {
     const sent = this.send('HOST_PLAY', {
       trackId: track.id,
       videoId: track.videoId ?? '',
@@ -330,23 +330,23 @@ export class RoomClient {
     return sent
   }
 
-  sendPause(position: number) {
+  sendPause = (position: number) => {
     return this.send('HOST_PAUSE', { pausedAtPosition: position })
   }
 
-  sendSeek(position: number) {
+  sendSeek = (position: number) => {
     return this.send('HOST_SEEK', { position })
   }
 
-  sendHostSkip() {
+  sendHostSkip = () => {
     return this.send('HOST_SKIP')
   }
 
-  sendVoteSkip() {
+  sendVoteSkip = () => {
     return this.send('VOTE_SKIP')
   }
 
-  sendAddTrack(input: AddTrackInput) {
+  sendAddTrack = (input: AddTrackInput) => {
     return this.send('ADD_TRACK', {
       title: input.title,
       artist: input.artist,
@@ -355,19 +355,19 @@ export class RoomClient {
     })
   }
 
-  sendVote(trackId: string, value: 1 | -1) {
+  sendVote = (trackId: string, value: 1 | -1) => {
     return this.send(value > 0 ? 'LIKE' : 'DISLIKE', { trackId })
   }
 
-  sendRemoveTrack(trackId: string) {
+  sendRemoveTrack = (trackId: string) => {
     return this.send('REMOVE_TRACK', { trackId })
   }
 
-  sendKick(username: string) {
+  sendKick = (username: string) => {
     return this.send('KICK_PARTICIPANT', { username })
   }
 
-  sendSettings(settings: { mode?: RoomMode; playerUserId?: string | null }) {
+  sendSettings = (settings: { mode?: RoomMode; playerUserId?: string | null }) => {
     const data: Record<string, unknown> = {}
     if (settings.mode !== undefined) data.mode = settings.mode
     if (settings.playerUserId !== undefined) data.playerUserId = settings.playerUserId

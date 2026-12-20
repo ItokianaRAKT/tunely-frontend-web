@@ -159,6 +159,16 @@ describe('RoomClient', () => {
     client.disconnect()
   })
 
+  it('keeps commands usable when detached from the client', async () => {
+    const { client, socket } = await connectClient()
+    // useRoomSocket hands these out as plain functions.
+    const { sendSettings, sendAddTrack } = client
+    expect(sendSettings({ mode: 'PARTY' })).toBe(true)
+    expect(sendAddTrack({ title: 'One More Time', artist: 'Daft Punk' })).toBe(true)
+    expect(socket.payloads().map((m) => m.event)).toEqual(['UPDATE_ROOM_SETTINGS', 'ADD_TRACK'])
+    client.disconnect()
+  })
+
   it('sends nothing while the socket is not open', async () => {
     const client = new RoomClient()
     expect(client.sendPause(12)).toBe(false)
