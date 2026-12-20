@@ -49,6 +49,7 @@ const COMMAND_ERROR_MESSAGES: Record<string, string> = {
   DUPLICATE_TRACK: 'Ce titre est déjà dans la file',
   MISSING_TITLE: 'Indiquez un titre',
   NOT_A_MEMBER: 'Vous ne faites plus partie de cette Room',
+  SERVER_ERROR: 'Erreur serveur · action annulée, réessayez',
 }
 
 export function RoomPage() {
