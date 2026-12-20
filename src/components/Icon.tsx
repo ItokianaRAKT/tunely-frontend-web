@@ -16,6 +16,7 @@ export type IconName =
   | 'logo'
   | 'broadcast'
   | 'speaker'
+  | 'arrow'
 
 type IconProps = {
   name: IconName
@@ -101,6 +102,9 @@ export function IconSprite() {
         <path d="M7.5 12.5a6 6 0 0 1 9 0" />
         <path d="M10.5 15.5a2.5 2.5 0 0 1 3 0" />
         <path d="M12 19h.01" />
+      </symbol>
+      <symbol id="arrow" viewBox="0 0 24 24">
+        <path d="M5 12h14M13 6l6 6-6 6" />
       </symbol>
       <symbol id="speaker" viewBox="0 0 24 24">
         <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" />
