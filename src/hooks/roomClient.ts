@@ -153,6 +153,14 @@ export class RoomClient {
         this.finish('left')
         return
       }
+      if (event.code === 4001) {
+        this.finish('auth')
+        return
+      }
+      if (event.code === 4003 || event.code === 4004) {
+        this.finish('lost')
+        return
+      }
       this.retry()
     }
   }
