@@ -41,7 +41,7 @@ export type RoomState = {
   /** Playback position when paused, and the resume offset while playing. */
   pausedAtPosition: number
   currentTrack: QueueTrack | null
-  /** All room tracks in creation order (the playing one included). */
+  /** The playing track first, then waiting tracks by score, then age. Played tracks are dropped. */
   queue: QueueTrack[]
   participants: RoomParticipant[]
 }

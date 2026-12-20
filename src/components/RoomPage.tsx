@@ -33,12 +33,15 @@ function toDisplayParticipant(person: RoomParticipant): DisplayParticipant {
   }
 }
 
-function toUiTrack(track: QueueTrack, index: number, duration?: number): Track {
+function toUiTrack(track: QueueTrack, duration?: number): Track {
+  // Keyed on the id: the queue reorders on every vote, a track keeps its colours.
+  let hash = 0
+  for (const ch of track.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
   return {
     title: track.title,
     artist: track.artist,
     duration: duration ?? track.durationSeconds,
-    gradient: GRADIENTS[Math.abs(index) % GRADIENTS.length],
+    gradient: GRADIENTS[hash % GRADIENTS.length],
     youtubeId: track.videoId ?? undefined,
     art: track.artworkUrl ?? undefined,
   }
@@ -152,13 +155,13 @@ export function RoomPage() {
     ? queue.findIndex((item) => item.id === currentTrack.id)
     : -1
   const activeIndex = Math.max(0, currentIndex)
-  const uiQueue = queue.map((item, index) => ({
-    ...toUiTrack(item, index, item.id === currentTrack?.id ? player.duration : undefined),
+  const uiQueue = queue.map((item) => ({
+    ...toUiTrack(item, item.id === currentTrack?.id ? player.duration : undefined),
     id: item.id,
     score: item.score,
   }))
   const uiTrack = currentTrack
-    ? uiQueue[activeIndex] ?? toUiTrack(currentTrack, activeIndex, player.duration)
+    ? uiQueue[activeIndex] ?? toUiTrack(currentTrack, player.duration)
     : undefined
   const nextTrack =
     currentIndex >= 0 ? uiQueue[currentIndex + 1] : uiQueue[0]
