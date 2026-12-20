@@ -187,6 +187,9 @@ export function RoomPage() {
 
   const togglePlay = useCallback(() => {
     if (!isHost || !liveRoom) return
+    // user gesture: try to resume local audio if browser blocked it
+    setAudioBlocked(false)
+    player.resumeAudio?.()
     if (!currentTrack) {
       const first = queue[0]
       if (!first) {
@@ -202,7 +205,7 @@ export function RoomPage() {
     currentTrack,
     isHost,
     liveRoom,
-    player.time,
+    player,
     queue,
     sendPause,
     sendPlay,
@@ -343,7 +346,7 @@ export function RoomPage() {
   }, [leave])
 
   const speakerName = participants.find((person) => person.id === speakerId)?.name
-  const banner =
+  const baseBanner =
     mode === 'REMOTE'
       ? isHost
         ? undefined
@@ -353,6 +356,9 @@ export function RoomPage() {
           ? undefined
           : 'Vous êtes le haut-parleur de la Room'
         : `Lecture sur l’appareil de ${speakerName ?? 'l’hôte'}`
+  const banner = audioBlocked
+    ? 'Lecture bloquée par le navigateur · touchez la scène pour activer le son'
+    : baseBanner
 
   const closedTitle =
     closeReason === 'kicked'
