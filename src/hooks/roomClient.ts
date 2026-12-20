@@ -272,7 +272,7 @@ export class RoomClient {
                 id: 0,
                 username: message.data.username,
                 role: message.data.role,
-                userId: null,
+                userId: message.data.userId,
               },
             ],
           }

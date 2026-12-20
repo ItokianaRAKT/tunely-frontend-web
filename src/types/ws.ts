@@ -61,7 +61,10 @@ export type ServerEvent =
       event: 'ROOM_SETTINGS_UPDATED'
       data: { serverTime: number; mode: RoomMode; playerUserId: string | null }
     }
-  | { event: 'participant_joined'; data: { serverTime: number; username: string; role: string } }
+  | {
+      event: 'participant_joined'
+      data: { serverTime: number; username: string; role: string; userId: string | null }
+    }
   | { event: 'participant_left'; data: { serverTime: number; username: string } }
   | { event: 'participant_kicked'; data: { serverTime: number; username: string } }
   | { event: 'host_transferred'; data: { serverTime: number; username: string; role: string } }
@@ -167,6 +170,7 @@ const joinedSchema = z.object({
   serverTime,
   username: z.string().catch(''),
   role: z.string().catch('guest'),
+  userId: nullableString,
 })
 
 const leftSchema = z.object({ serverTime, username: z.string().catch('') })

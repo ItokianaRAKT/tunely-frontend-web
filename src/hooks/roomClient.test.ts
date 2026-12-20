@@ -191,6 +191,21 @@ describe('RoomClient', () => {
     expect(client.getSnapshot().closeReason).toBe('room-closed')
   })
 
+  it('keeps the user id of a participant who joins', async () => {
+    const { client, socket } = await connectClient()
+    socket.emit('ROOM_STATE', roomState())
+    socket.emit('participant_joined', {
+      serverTime: Date.now(),
+      username: 'Grace',
+      role: 'guest',
+      userId: 'user_grace',
+    })
+    expect(client.getSnapshot().room?.participants).toContainEqual(
+      expect.objectContaining({ username: 'Grace', userId: 'user_grace' }),
+    )
+    client.disconnect()
+  })
+
   it('exposes a refused command so the page can explain it', async () => {
     const { client, socket } = await connectClient()
     socket.emit('ERROR', { serverTime: Date.now(), action: 'ADD_TRACK', code: 'TRACK_NOT_FOUND' })
