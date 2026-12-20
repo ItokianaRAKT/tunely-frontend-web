@@ -194,20 +194,6 @@ const envelopeSchema = z.object({
   data: z.record(z.string(), z.unknown()).catch({}),
 })
 
-export function parseTrack(raw: unknown): QueueTrack | null {
-  const result = queueTrackSchema.safeParse(raw)
-  return result.success ? result.data : null
-}
-
-export function parseTrackList(raw: unknown): QueueTrack[] {
-  return trackListSchema.parse(raw)
-}
-
-export function parseParticipant(raw: unknown): RoomParticipant | null {
-  const result = participantSchema.safeParse(raw)
-  return result.success ? result.data : null
-}
-
 export function parseRoomState(raw: unknown): RoomState | null {
   const result = roomStateSchema.safeParse(raw)
   return result.success ? result.data : null
