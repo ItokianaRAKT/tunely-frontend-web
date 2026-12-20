@@ -2,6 +2,7 @@ import { roomSocketUrl } from '../api/rooms'
 import {
   parseServerMessage,
   type CloseReason,
+  type CommandError,
   type ConnectionStatus,
   type QueueTrack,
   type RoomMode,
@@ -28,6 +29,8 @@ export type RoomSocketState = {
   clockOffset: number
   room: RoomState | null
   skipVotes: SkipVotes | null
+  /** Last refused command; `at` makes repeated identical errors distinct. */
+  error: (CommandError & { at: number }) | null
 }
 
 const INITIAL_STATE: RoomSocketState = {
@@ -36,6 +39,7 @@ const INITIAL_STATE: RoomSocketState = {
   clockOffset: 0,
   room: null,
   skipVotes: null,
+  error: null,
 }
 
 /**
@@ -286,6 +290,11 @@ export class RoomClient {
       case 'room_closed':
         this.update({ status: 'closed', closeReason: 'room-closed' })
         this.stop()
+        return
+      case 'ERROR':
+        this.update({
+          error: { action: message.data.action, code: message.data.code, at: Date.now() },
+        })
         return
       case 'host_transferred':
         // The ROOM_STATE broadcast that follows carries the new roles.

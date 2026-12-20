@@ -181,6 +181,14 @@ describe('RoomClient', () => {
     expect(client.getSnapshot().closeReason).toBe('room-closed')
   })
 
+  it('exposes a refused command so the page can explain it', async () => {
+    const { client, socket } = await connectClient()
+    socket.emit('ERROR', { serverTime: Date.now(), action: 'ADD_TRACK', code: 'TRACK_NOT_FOUND' })
+    expect(client.getSnapshot().error).toMatchObject({ action: 'ADD_TRACK', code: 'TRACK_NOT_FOUND' })
+    expect(client.getSnapshot().status).toBe('connected')
+    client.disconnect()
+  })
+
   it('retries a dropped connection and gives up after five attempts', async () => {
     vi.useFakeTimers()
     const client = new RoomClient()

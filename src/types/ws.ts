@@ -48,6 +48,9 @@ export type RoomState = {
 
 export type SkipVotes = { count: number; required: number }
 
+/** A command the server refused, sent only to its sender. */
+export type CommandError = { action: string; code: string }
+
 export type ServerEvent =
   | { event: 'ROOM_STATE'; data: RoomState }
   | { event: 'SYNC_PLAY'; data: { serverTime: number; videoId: string; startAt: number; pausedAtPosition: number } }
@@ -63,6 +66,7 @@ export type ServerEvent =
   | { event: 'participant_kicked'; data: { serverTime: number; username: string } }
   | { event: 'host_transferred'; data: { serverTime: number; username: string; role: string } }
   | { event: 'room_closed'; data: { serverTime: number; code: string } }
+  | { event: 'ERROR'; data: { serverTime: number } & CommandError }
   /** Events the live room does not need to interpret (track_added, vote_changed, ...). */
   | { event: 'other'; data: Record<string, unknown> }
 
@@ -175,6 +179,12 @@ const transferredSchema = z.object({
 
 const closedSchema = z.object({ serverTime, code: z.string().catch('') })
 
+const errorSchema = z.object({
+  serverTime,
+  action: z.string().catch(''),
+  code: z.string().catch(''),
+})
+
 const envelopeSchema = z.object({
   event: z.string().min(1),
   data: z.record(z.string(), z.unknown()).catch({}),
@@ -253,6 +263,10 @@ export function parseServerMessage(raw: string): ServerEvent | null {
     }
     case 'room_closed': {
       const result = closedSchema.safeParse(data)
+      return result.success ? { event, data: result.data } : null
+    }
+    case 'ERROR': {
+      const result = errorSchema.safeParse(data)
       return result.success ? { event, data: result.data } : null
     }
     default:

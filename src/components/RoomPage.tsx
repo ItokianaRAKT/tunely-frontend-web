@@ -44,6 +44,13 @@ function toUiTrack(track: QueueTrack, index: number, duration?: number): Track {
   }
 }
 
+const COMMAND_ERROR_MESSAGES: Record<string, string> = {
+  TRACK_NOT_FOUND: 'Titre introuvable sur YouTube',
+  DUPLICATE_TRACK: 'Ce titre est déjà dans la file',
+  MISSING_TITLE: 'Indiquez un titre',
+  NOT_A_MEMBER: 'Vous ne faites plus partie de cette Room',
+}
+
 export function RoomPage() {
   const {
     room,
@@ -60,6 +67,7 @@ export function RoomPage() {
     closeReason,
     clockOffset,
     skipVotes,
+    error: commandError,
     sendPlay,
     sendPause,
     sendSeek,
@@ -84,6 +92,19 @@ export function RoomPage() {
     clearTimeout(toastTimer.current)
     toastTimer.current = setTimeout(() => setToast(null), 2400)
   }, [])
+
+  // A refused command overrides the regular toast until its timer marks it seen.
+  const [seenErrorAt, setSeenErrorAt] = useState<number | null>(null)
+  const errorToast =
+    commandError && commandError.at !== seenErrorAt
+      ? { text: COMMAND_ERROR_MESSAGES[commandError.code] ?? 'Action refusée par la Room' }
+      : null
+  const shownToast: { text: string; icon?: IconName } | null = errorToast ?? toast
+  useEffect(() => {
+    if (!commandError) return undefined
+    const timer = setTimeout(() => setSeenErrorAt(commandError.at), 2400)
+    return () => clearTimeout(timer)
+  }, [commandError])
 
   const isHost = !!liveRoom && !!userId && liveRoom.hostId === userId
   const mode = liveRoom?.mode ?? (room?.playback === 'remote' ? 'REMOTE' : 'PARTY')
@@ -508,14 +529,14 @@ export function RoomPage() {
 
       <div
         id="toast"
-        className={toast ? 'on' : undefined}
+        className={shownToast ? 'on' : undefined}
         role="status"
         aria-live="polite"
       >
-        {toast?.icon && (
-          <Icon name={toast.icon} className={toast.icon === 'like' ? 'up' : undefined} />
+        {shownToast?.icon && (
+          <Icon name={shownToast.icon} className={shownToast.icon === 'like' ? 'up' : undefined} />
         )}
-        {toast?.text}
+        {shownToast?.text}
       </div>
     </>
   )

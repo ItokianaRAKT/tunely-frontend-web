@@ -45,6 +45,7 @@ const idleSocket: RoomSocketApi = {
   clockOffset: 0,
   room: null,
   skipVotes: null,
+  error: null,
   sendPlay: idleClient.sendPlay.bind(idleClient),
   sendPause: idleClient.sendPause.bind(idleClient),
   sendSeek: idleClient.sendSeek.bind(idleClient),

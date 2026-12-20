@@ -17,6 +17,7 @@ vi.mock('../context/app-context', () => ({
     userId: 'u1',
     room: { code: 'ABC123', name: 'Room', playback: 'remote' },
     roomSocket: {
+      error: null,
       room: {
         serverTime: Date.now(),
         code: 'ABC123',
