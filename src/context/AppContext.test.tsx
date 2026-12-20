@@ -64,7 +64,7 @@ vi.mock('../hooks/useRoomSocket', () => ({
 }))
 
 function Probe() {
-  const { screen, user, room, createRoom, joinRoom } = useApp()
+  const { screen, user, room, createRoom, joinRoom, clearRoom } = useApp()
   return (
     <div>
       <output data-testid="screen">{screen}</output>
@@ -73,6 +73,7 @@ function Probe() {
       <button onClick={() => void createRoom('remote')}>create remote</button>
       <button onClick={() => void createRoom('in-person')}>create in-person</button>
       <button onClick={() => void joinRoom('ABC123')}>join</button>
+      <button onClick={clearRoom}>home</button>
     </div>
   )
 }
@@ -87,6 +88,8 @@ function renderApp() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.clear()
+  mocks.clerkUser = { ...mocks.clerkUser, id: 'u1' }
   mocks.isSignedIn = true
   mocks.socket.mode = 'PARTY'
   mocks.socket.playerUserId = 'u1'
@@ -150,5 +153,43 @@ describe('AppProvider', () => {
     )
     expect(mocks.joinRoom).toHaveBeenCalledWith('jwt', 'ABC123')
     expect(mocks.getRoom).toHaveBeenCalledWith('jwt', 'ABC123')
+  })
+  it('stays in the room after a page reload', async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderApp()
+    await user.click(screen.getByRole('button', { name: 'join' }))
+    await waitFor(() => expect(screen.getByTestId('screen')).toHaveTextContent('room'))
+
+    unmount()
+    renderApp()
+
+    expect(screen.getByTestId('screen')).toHaveTextContent('room')
+    expect(screen.getByTestId('room')).toHaveTextContent('ABC123:Room partagée')
+  })
+
+  it('forgets the room once the user goes back home', async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderApp()
+    await user.click(screen.getByRole('button', { name: 'join' }))
+    await waitFor(() => expect(screen.getByTestId('screen')).toHaveTextContent('room'))
+    await user.click(screen.getByRole('button', { name: 'home' }))
+
+    unmount()
+    renderApp()
+
+    expect(screen.getByTestId('screen')).toHaveTextContent('home')
+  })
+
+  it("does not restore another account's room", async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderApp()
+    await user.click(screen.getByRole('button', { name: 'join' }))
+    await waitFor(() => expect(screen.getByTestId('screen')).toHaveTextContent('room'))
+
+    unmount()
+    mocks.clerkUser = { ...mocks.clerkUser, id: 'u2' }
+    renderApp()
+
+    expect(screen.getByTestId('screen')).toHaveTextContent('home')
   })
 })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useAuth, useUser } from '@clerk/react'
 import {
@@ -15,6 +15,36 @@ import type { PlaybackMode, Room, Screen, User } from './app-context'
 
 const COLORS = ['#3b3d40', '#244cff', '#6a6b6d', '#8a8b8d', '#a5a6a8', '#c2c3c5']
 
+const ROOM_KEY = 'tunely.room'
+
+/** The room this account was in, so a page reload lands back in it. */
+function loadRoom(userId: string): Room | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ROOM_KEY) ?? 'null') as {
+      userId?: unknown
+      room?: Partial<Room>
+    } | null
+    const room = saved?.room
+    if (saved?.userId !== userId || typeof room?.code !== 'string') return null
+    return {
+      code: room.code,
+      name: typeof room.name === 'string' ? room.name : 'Tunely',
+      playback: room.playback === 'remote' ? 'remote' : 'in-person',
+    }
+  } catch {
+    return null
+  }
+}
+
+function saveRoom(userId: string | null, room: Room | null) {
+  try {
+    if (userId && room) localStorage.setItem(ROOM_KEY, JSON.stringify({ userId, room }))
+    else localStorage.removeItem(ROOM_KEY)
+  } catch {
+    // Storage unavailable (private mode): the room just won't survive a reload.
+  }
+}
+
 function colorFor(id: string) {
   let hash = 0
   for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
@@ -24,7 +54,8 @@ function colorFor(id: string) {
 export function AppProvider({ children }: { children: ReactNode }) {
   const { isSignedIn, getToken } = useAuth()
   const { user: clerkUser } = useUser()
-  const [room, setRoom] = useState<Room | null>(null)
+  // undefined = nothing chosen in this page yet, so the saved room applies.
+  const [chosenRoom, setChosenRoom] = useState<Room | null | undefined>(undefined)
   const pendingModeRef = useRef<PlaybackMode | null>(null)
 
   // The signed-in profile is derived from Clerk, so signing in or out
@@ -37,6 +68,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       : null
   const userId = user?.id ?? null
+  const savedRoom = useMemo(() => (userId ? loadRoom(userId) : null), [userId])
+  const room = chosenRoom === undefined ? savedRoom : chosenRoom
+  const setRoom = useCallback(
+    (next: Room | null) => {
+      setChosenRoom(next)
+      saveRoom(userId, next)
+    },
+    [userId],
+  )
   const screen: Screen = !user ? 'login' : room ? 'room' : 'home'
 
   const roomSocket = useRoomSocket(user && room ? room.code : null, getToken)
@@ -68,7 +108,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       pendingModeRef.current = playback
       setRoom({ code: summary.code, name: summary.name, playback })
     },
-    [getToken, user?.name],
+    [getToken, setRoom, user?.name],
   )
 
   const joinRoom = useCallback(
@@ -79,7 +119,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const detail = await getRoom(token, code).catch(() => null)
       setRoom({ code, name: detail?.name ?? 'Tunely', playback: 'in-person' })
     },
-    [getToken],
+    [getToken, setRoom],
   )
 
   const leaveRoom = useCallback(async () => {
@@ -90,11 +130,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       setRoom(null)
     }
-  }, [getToken, room])
+  }, [getToken, room, setRoom])
 
   const clearRoom = useCallback(() => {
     setRoom(null)
-  }, [])
+  }, [setRoom])
 
   const dissolveRoom = useCallback(async () => {
     if (!room) return
@@ -102,7 +142,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!token) throw new Error('Session expirée, reconnectez-vous.')
     await deleteRoom(token, room.code)
     setRoom(null)
-  }, [getToken, room])
+  }, [getToken, room, setRoom])
 
   const transferHost = useCallback(
     async (username: string) => {
