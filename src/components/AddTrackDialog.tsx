@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Icon } from './Icon'
 import { searchITunes } from '../api/itunes'
 import type { ITunesTrack } from '../api/itunes'
 import type { NewTrack } from '../data/tracks'
@@ -142,7 +143,12 @@ export function AddTrackDialog({ open, onClose, onAdd }: AddTrackDialogProps) {
   return (
     <dialog ref={dialogRef} onClose={handleClose}>
       <form method="dialog" onSubmit={handleSubmit}>
-        <h4>Ajouter un titre</h4>
+        <header className="dlg-head">
+          <h4>Ajouter un titre à la file</h4>
+          <button type="button" className="x" aria-label="Fermer" onClick={handleClose}>
+            <Icon name="plus" />
+          </button>
+        </header>
         <label>
           Titre
           <input
@@ -202,7 +208,7 @@ export function AddTrackDialog({ open, onClose, onAdd }: AddTrackDialogProps) {
           <button type="button" className="btn" onClick={handleClose} disabled={submitting}>
             Annuler
           </button>
-          <button type="submit" className="btn p" disabled={submitting}>
+          <button type="submit" className="btn primary" disabled={submitting}>
             {submitting
               ? 'Ajout…'
               : selected.length === 0

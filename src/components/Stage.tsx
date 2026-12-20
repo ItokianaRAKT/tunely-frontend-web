@@ -1,42 +1,67 @@
-import { useRef } from 'react'
-import type { KeyboardEvent, PointerEvent } from 'react'
+import { useMemo, useRef } from 'react'
+import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import { Icon } from './Icon'
 import { Artwork } from './Artwork'
 import type { Track } from '../data/tracks'
 
 type StageProps = {
   track?: Track
-  index: number
   time: number
+  playing: boolean
+  /** Server score of the current track. */
+  score?: number
+  listeners: number
+  upcoming?: Track
   readOnly?: boolean
   canTogglePlayback?: boolean
   /** Host may start the queue even when nothing is playing yet. */
   canStart?: boolean
   banner?: string
+  skipVotes?: { count: number; required: number } | null
   onTogglePlay: () => void
   onSeek: (seconds: number) => void
   onSkip?: () => void
+  /** Guests ask to skip; the server counts the votes. */
+  onVoteSkip?: () => void
 }
 
+const WAVE_BARS = 72
+
 function formatTime(seconds: number) {
-  const total = Math.floor(seconds)
+  const total = Math.max(0, Math.floor(seconds))
   return `${Math.floor(total / 60)}:${`0${total % 60}`.slice(-2)}`
+}
+
+/** Decorative frequency line, stable for a given track title. */
+function waveHeights(seed: string) {
+  let hash = 7
+  for (const ch of seed) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  return Array.from({ length: WAVE_BARS }, (_, i) => {
+    const wobble = Math.sin(i * 0.55 + (hash % 13)) * Math.sin(i * 0.17 + (hash % 7))
+    return 0.18 + 0.82 * Math.abs(wobble)
+  })
 }
 
 export function Stage({
   track,
-  index,
   time,
+  playing,
+  score = 0,
+  listeners,
+  upcoming,
   readOnly = false,
   canTogglePlayback = false,
   canStart = false,
   banner,
+  skipVotes = null,
   onTogglePlay,
   onSeek,
   onSkip,
+  onVoteSkip,
 }: StageProps) {
   const barRef = useRef<HTMLDivElement>(null)
-  const progress = track ? Math.min(1, time / track.duration) * 100 : 0
+  const progress = track && track.duration > 0 ? Math.min(1, time / track.duration) : 0
+  const wave = useMemo(() => waveHeights(track?.title ?? ''), [track?.title])
 
   const seekFromPointer = (clientX: number) => {
     if (readOnly || !track) return
@@ -73,77 +98,51 @@ export function Stage({
     onSeek(Math.max(0, Math.min(track.duration, time + delta)))
   }
 
+  const minutes = track ? Math.ceil((track.duration - time) / 60) : 0
+  const eta = minutes <= 0 ? 'bientôt' : `dans ${minutes} min`
+
   return (
-    <section
-      className={readOnly ? 'stage ro' : 'stage'}
-      aria-label="En cours de lecture"
-    >
-      <svg
-        className="art"
-        viewBox="0 0 800 520"
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-        style={{ transform: `translateX(${-(index % 5) * 14}px) scale(1.08)` }}
-      >
-        <defs>
-          <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#d4d2cb" />
-            <stop offset="0.5" stopColor="#4a4b4d" />
-            <stop offset="1" stopColor="#111315" />
-          </linearGradient>
-          <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#e2e0d8" />
-            <stop offset="1" stopColor="#7d7e7f" />
-          </linearGradient>
-          <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor="#244CFF" stopOpacity="0.5" />
-            <stop offset="1" stopColor="#244CFF" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <rect width="800" height="520" fill="url(#sky)" />
-        <polygon
-          points="0,0 380,0 250,70 0,150"
-          fill="#cfcdc6"
-          opacity="0.75"
-        />
-        <polygon points="230,110 520,190 600,40 560,0 330,0" fill="url(#wall)" />
-        <polygon points="330,0 560,0 520,190 230,110" fill="#b9b7b0" opacity="0.55" />
-        <polygon points="230,110 520,190 520,310 300,260" fill="#26272a" />
-        <polygon points="520,190 600,40 800,130 800,330 520,310" fill="#0c0d0f" />
-        <g stroke="#f2f0e9" strokeOpacity="0.28" fill="none">
-          <path d="M400 380 800 330M380 420 800 360M360 460 800 390M340 500 800 420" />
-          <path d="M430 90 800 330" strokeOpacity="0.8" />
-        </g>
-        <path d="M0 520V360a110 110 0 0 1 220 0v160z" fill="#0c0d0f" opacity="0.55" />
-        <path d="M40 520V380a70 70 0 0 1 140 0v140z" fill="url(#beam)" />
-      </svg>
-      <Artwork className="cover" src={track?.art} />
-      <svg className="spark i" viewBox="0 0 46 96" aria-hidden="true">
-        <path
-          d="M23 0Q25 40 46 48Q25 56 23 96Q21 56 0 48Q21 40 23 0Z"
-          fill="currentColor"
-          stroke="none"
-        />
-      </svg>
-      <div className="kick">
-        <i />
-        {track ? 'EN COURS' : 'EN ATTENTE'}
+    <section className="card stage" aria-label="En cours de lecture">
+      <div className="np">
+        <div className="cover" style={{ '--g': track?.gradient } as CSSProperties}>
+          <Artwork src={track?.art} />
+        </div>
+        <div className="np-meta">
+          {track ? (
+            <>
+              <h2>{track.title}</h2>
+              <p className="np-artist">{track.artist}</p>
+              <p className="np-time">
+                {formatTime(time)} / {formatTime(track.duration)}
+              </p>
+              <span className="chip np-state">
+                <i className={playing ? 'pulse' : undefined} aria-hidden="true" />
+                {playing ? 'En cours · synchronisé' : 'En pause'}
+              </span>
+            </>
+          ) : (
+            <>
+              <h2>Rien en cours</h2>
+              <p className="np-artist">Ajoutez un titre à la file pour lancer la session</p>
+            </>
+          )}
+        </div>
       </div>
+
       {banner && (
         <p className="guest-tag">
           <Icon name="users" />
           {banner}
         </p>
       )}
-      {track ? (
-        <>
-          <h1>{track.artist}</h1>
-          <h2>{track.title}</h2>
+
+      {track && (
+        <div className="progress">
           <div
-            className="bar"
+            className={readOnly ? 'bar ro' : 'bar'}
             ref={barRef}
             role="slider"
-            tabIndex={-1}
+            tabIndex={readOnly ? -1 : 0}
             aria-label="Progression"
             aria-readonly={readOnly}
             aria-valuemin={0}
@@ -153,61 +152,90 @@ export function Stage({
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onKeyDown={handleKeyDown}
+            style={{ '--p': progress } as CSSProperties}
           >
+            <svg className="wave" viewBox={`0 0 ${WAVE_BARS * 4} 40`} preserveAspectRatio="none" aria-hidden="true">
+              {wave.map((height, i) => (
+                <rect
+                  key={i}
+                  x={i * 4 + 1}
+                  y={20 - height * 18}
+                  width="2"
+                  height={height * 36}
+                  rx="1"
+                  className={i / WAVE_BARS < progress ? 'played' : undefined}
+                />
+              ))}
+            </svg>
             <div className="tr" />
-            <div className="fl" style={{ width: `${progress}%` }} />
-            <div className="kn" style={{ left: `${progress}%` }} />
+            <div className="fl" />
+            <div className="kn" />
           </div>
           <div className="times">
             <span>{formatTime(time)}</span>
             <span>{formatTime(track.duration)}</span>
           </div>
-          {canTogglePlayback && (
-            <div className="ctl">
+        </div>
+      )}
+
+      {(canTogglePlayback && (track || canStart)) || (!canTogglePlayback && track && onVoteSkip) ? (
+        <div className="ctl">
+          {canTogglePlayback ? (
+            <>
               <button
                 className="pp"
-                aria-label="Lecture / pause"
+                aria-label={track ? 'Lecture / pause' : 'Lancer la lecture'}
                 onClick={onTogglePlay}
               >
-                <svg className="ps" viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="6" y="4" width="4" height="16" />
-                  <rect x="14" y="4" width="4" height="16" />
-                </svg>
-                <svg className="pl" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M8 5v14l11-7z" />
-                </svg>
+                {track && playing ? (
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="6" y="4" width="4" height="16" rx="1" />
+                    <rect x="14" y="4" width="4" height="16" rx="1" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                )}
               </button>
-              {onSkip && (
-                <button
-                  className="skipb"
-                  aria-label="Passer la chanson"
-                  onClick={onSkip}
-                >
+              {track && onSkip && (
+                <button className="round" aria-label="Passer la chanson" onClick={onSkip}>
                   <Icon name="skip" />
                 </button>
               )}
-            </div>
+            </>
+          ) : (
+            <button className="btn vote-skip" onClick={onVoteSkip}>
+              <Icon name="skip" />
+              Passer
+              {skipVotes && (
+                <span className="tally">
+                  {skipVotes.count}/{skipVotes.required}
+                </span>
+              )}
+            </button>
           )}
-        </>
-      ) : (
-        <>
-          <h1>Rien en cours</h1>
-          <h2>Ajoutez un titre à la file pour lancer la session</h2>
-          {canTogglePlayback && canStart && (
-            <div className="ctl">
-              <button
-                className="pp play-only"
-                aria-label="Lancer la lecture"
-                onClick={onTogglePlay}
-              >
-                <svg className="pl" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-              </button>
-            </div>
+        </div>
+      ) : null}
+
+      <footer className="stage-foot">
+        <span className="next">
+          {upcoming ? (
+            <>
+              <b>Ensuite</b> {upcoming.title} — {upcoming.artist}
+              {track && <time> · {eta}</time>}
+            </>
+          ) : (
+            <>
+              <b>Ensuite</b> {track ? 'aucune suite dans la file' : 'file vide'}
+            </>
           )}
-        </>
-      )}
+        </span>
+        <span className="stats">
+          {track && <span className="chip">▲ {score} vote{Math.abs(score) > 1 ? 's' : ''}</span>}
+          <span className="chip">{listeners} à l’écoute</span>
+        </span>
+      </footer>
     </section>
   )
 }

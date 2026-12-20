@@ -12,10 +12,8 @@ function renderQueue(
   props: Partial<Parameters<typeof QueuePanel>[0]> = {},
   callbacks: {
     onVote?: (id: string, vote: Vote) => void
-    onVoteSkip?: () => void
     onAdd?: () => void
     onRemove?: (id: string) => void
-    onQuit?: () => void
   } = {},
 ) {
   render(
@@ -23,14 +21,9 @@ function renderQueue(
       tracks={tracks}
       currentIndex={0}
       votes={{}}
-      participantCount={2}
-      open
-      onToggle={vi.fn()}
       onVote={callbacks.onVote ?? vi.fn()}
-      onVoteSkip={callbacks.onVoteSkip ?? vi.fn()}
       onAdd={callbacks.onAdd ?? vi.fn()}
       onRemove={callbacks.onRemove}
-      onQuit={callbacks.onQuit ?? vi.fn()}
       {...props}
     />,
   )
@@ -62,7 +55,6 @@ describe('QueuePanel', () => {
     const onVote = vi.fn()
     renderQueue({}, { onVote })
 
-    await user.click(screen.getByText('505'))
     await user.click(screen.getByRole('button', { name: 'Voter pour 505' }))
 
     expect(onVote).toHaveBeenCalledWith('t2', 'up')
@@ -76,43 +68,20 @@ describe('QueuePanel', () => {
         tracks={tracks}
         currentIndex={0}
         votes={{}}
-        participantCount={2}
         canRemove
-        canQuit={false}
-        open
-        onToggle={vi.fn()}
         onVote={vi.fn()}
-        onVoteSkip={vi.fn()}
         onAdd={vi.fn()}
         onRemove={onRemove}
-        onQuit={vi.fn()}
       />,
     )
 
-    expect(screen.getByRole('button', { name: /Quitter la Room/ })).toBeDisabled()
-
-    await user.click(screen.getByText('Sweater Weather'))
     expect(
       screen.queryByRole('button', { name: 'Retirer Sweater Weather de la file' }),
     ).not.toBeInTheDocument()
 
-    await user.click(screen.getByText('505'))
     await user.click(screen.getByRole('button', { name: 'Retirer 505 de la file' }))
     expect(onRemove).toHaveBeenCalledWith('t2')
     unmount()
-  })
-
-  it('shows the voice-skip tally and casts a vote', async () => {
-    const user = userEvent.setup()
-    const onVoteSkip = vi.fn()
-    renderQueue(
-      { skipVotes: { count: 2, required: 3 } },
-      { onVoteSkip },
-    )
-
-    expect(screen.getByText('2/3')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Passer/ }))
-    expect(onVoteSkip).toHaveBeenCalledOnce()
   })
 
   it('explains an empty queue', () => {

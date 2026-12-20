@@ -77,9 +77,9 @@ vi.mock('../hooks/usePlayer', () => ({
 }))
 
 vi.mock('./Icon', () => ({ Icon: () => null, IconSprite: () => null }))
-vi.mock('./Sidebar', () => ({ Sidebar: () => null }))
+vi.mock('./RoomHeader', () => ({ RoomHeader: () => null }))
 vi.mock('./QueuePanel', () => ({ QueuePanel: () => null }))
-vi.mock('./StatusStrip', () => ({ StatusStrip: () => null }))
+vi.mock('./Participants', () => ({ Participants: () => null }))
 vi.mock('./AddTrackDialog', () => ({ AddTrackDialog: () => null }))
 vi.mock('./Stage', () => ({
   Stage: ({
