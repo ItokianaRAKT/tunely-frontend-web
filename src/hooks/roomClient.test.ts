@@ -144,18 +144,16 @@ describe('RoomClient', () => {
     client.disconnect()
   })
 
-  it('sends play then seek to resume at a position', async () => {
+  it('resumes at a position with a single HOST_PLAY', async () => {
     const { client, socket } = await connectClient()
     socket.emit('ROOM_STATE', roomState())
 
     client.sendPlay(track, 30)
 
     const payloads = socket.payloads()
-    expect(payloads[0]).toEqual({
-      event: 'HOST_PLAY',
-      data: { trackId: 't1', videoId: 'abc', pausedAtPosition: 30 },
-    })
-    expect(payloads[1]).toEqual({ event: 'HOST_SEEK', data: { position: 30 } })
+    expect(payloads).toEqual([
+      { event: 'HOST_PLAY', data: { trackId: 't1', videoId: 'abc', pausedAtPosition: 30 } },
+    ])
     client.disconnect()
   })
 

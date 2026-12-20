@@ -317,18 +317,15 @@ export class RoomClient {
   }
 
   /**
-   * Start (or resume) a track. The backend resets `startAt` on HOST_PLAY, so
-   * a non-zero resume position also needs a HOST_SEEK to keep the position.
+   * Start (or resume) a track at `position` seconds; the server folds the
+   * position into `startAt`.
    */
-  sendPlay = (track: QueueTrack, position: number) => {
-    const sent = this.send('HOST_PLAY', {
+  sendPlay = (track: QueueTrack, position: number) =>
+    this.send('HOST_PLAY', {
       trackId: track.id,
       videoId: track.videoId ?? '',
       pausedAtPosition: position,
     })
-    if (sent && position > 0) this.send('HOST_SEEK', { position })
-    return sent
-  }
 
   sendPause = (position: number) => {
     return this.send('HOST_PAUSE', { pausedAtPosition: position })
