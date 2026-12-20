@@ -13,6 +13,11 @@ type SearchPhase = 'idle' | 'searching' | 'empty' | 'error'
 
 const SEARCH_DELAY_MS = 350
 
+/** iTunes matches every word across title and artist, so one query covers both fields. */
+function searchTerm(title: string, artist: string) {
+  return `${title.trim()} ${artist.trim()}`.trim()
+}
+
 function formatTime(seconds: number) {
   const total = Math.floor(seconds)
   return `${Math.floor(total / 60)}:${`0${total % 60}`.slice(-2)}`
@@ -53,13 +58,13 @@ export function AddTrackDialog({ open, onClose, onAdd }: AddTrackDialogProps) {
     }
   }, [open])
 
-  // Debounced iTunes lookup: typing in the title field searches for the
-  // official release, a picked result fills the fields with its exact
+  // Debounced iTunes lookup: typing a title, an artist or both searches for
+  // the official release, a picked result fills the fields with its exact
   // values, and any manual edit drops the selection again.
   useEffect(() => {
     if (!open) return
-    const term = title.trim()
-    if (picked && term === picked.title && artist.trim() === picked.artist) return
+    if (picked && title.trim() === picked.title && artist.trim() === picked.artist) return
+    const term = searchTerm(title, artist)
     if (term.length < 2) return
 
     const controller = new AbortController()
@@ -83,6 +88,11 @@ export function AddTrackDialog({ open, onClose, onAdd }: AddTrackDialogProps) {
       controller.abort()
     }
   }, [open, title, artist, picked])
+
+  const clearResults = () => {
+    setResults([])
+    setPhase('idle')
+  }
 
   const pick = (track: ITunesTrack) => {
     setPicked(track)
@@ -136,10 +146,7 @@ export function AddTrackDialog({ open, onClose, onAdd }: AddTrackDialogProps) {
               const value = event.target.value
               setPicked(null)
               setTitle(value)
-              if (value.trim().length < 2) {
-                setResults([])
-                setPhase('idle')
-              }
+              if (searchTerm(value, artist).length < 2) clearResults()
             }}
           />
         </label>
@@ -149,10 +156,13 @@ export function AddTrackDialog({ open, onClose, onAdd }: AddTrackDialogProps) {
             required
             maxLength={64}
             autoComplete="off"
+            placeholder="Rechercher un artiste (iTunes)"
             value={artist}
             onChange={(event) => {
+              const value = event.target.value
               setPicked(null)
-              setArtist(event.target.value)
+              setArtist(value)
+              if (searchTerm(title, value).length < 2) clearResults()
             }}
           />
         </label>

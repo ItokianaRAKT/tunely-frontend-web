@@ -56,6 +56,34 @@ describe('AddTrackDialog', () => {
     })
   })
 
+  it('searches iTunes from the artist field alone', async () => {
+    const user = userEvent.setup()
+    search.mockResolvedValue([
+      { id: 2, title: 'One More Time', artist: 'Daft Punk', duration: 320 },
+    ])
+    renderDialog()
+
+    await user.type(screen.getByLabelText('Artiste'), 'Daft Punk')
+
+    expect(
+      await screen.findByRole('button', { name: /One More Time/ }, { timeout: 2000 }),
+    ).toBeTruthy()
+    expect(search).toHaveBeenLastCalledWith('Daft Punk', expect.anything())
+  })
+
+  it('combines title and artist in the iTunes query', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    await user.type(screen.getByLabelText('Titre'), 'One More Time')
+    await user.type(screen.getByLabelText('Artiste'), 'Daft Punk')
+
+    await vi.waitFor(
+      () => expect(search).toHaveBeenLastCalledWith('One More Time Daft Punk', expect.anything()),
+      { timeout: 2000 },
+    )
+  })
+
   it('falls back to manual entry when iTunes has no match', async () => {
     const user = userEvent.setup()
     renderDialog()
