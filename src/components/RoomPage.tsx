@@ -231,9 +231,11 @@ export function RoomPage() {
     try {
       await leaveRoom()
     } catch (error) {
+      // If the room is already gone on the server, just drop local state.
+      clearRoom()
       showToast(errorMessage(error))
     }
-  }, [isHost, leaveRoom, showToast])
+  }, [isHost, leaveRoom, clearRoom, showToast])
 
   const dissolve = useCallback(async () => {
     if (!isHost) return
