@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePlayer } from './usePlayer'
 import type { RoomState } from '../types/ws'
@@ -10,8 +10,16 @@ const yt = vi.hoisted(() => ({
   seek: vi.fn(),
   getCurrentTime: vi.fn(() => 0),
 }))
+const ytOptions = vi.hoisted(() => ({
+  onTick: (() => {}) as (time: number, duration: number) => void,
+}))
 
-vi.mock('./useYouTubePlayer', () => ({ useYouTubePlayer: () => yt }))
+vi.mock('./useYouTubePlayer', () => ({
+  useYouTubePlayer: (options: typeof ytOptions) => {
+    ytOptions.onTick = options.onTick
+    return yt
+  },
+}))
 
 const track = {
   id: 't1',
@@ -63,6 +71,17 @@ describe('usePlayer', () => {
     expect(seekTarget).toBeLessThan(12)
     expect(result.current.time).toBeGreaterThan(9)
     expect(result.current.time).toBeLessThan(12)
+  })
+
+  it('prefers the length of the YouTube video over the release length', () => {
+    const { result } = renderHook(() =>
+      usePlayer({ state: makeState(), clockOffset: 0, shouldPlayAudio: true }),
+    )
+    expect(result.current.duration).toBe(253)
+
+    // A music video longer than the album version must not be cut at 4:13.
+    act(() => ytOptions.onTick(0, 290))
+    expect(result.current.duration).toBe(290)
   })
 
   it('parks the player at the paused position', () => {
