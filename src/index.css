@@ -253,7 +253,7 @@ svg.i {
     color 0.18s var(--ease);
 }
 
-.seg [aria-checked='true'],
+.seg :has(> :checked),
 .seg .on {
   background: var(--red);
   color: #fff;
@@ -262,6 +262,25 @@ svg.i {
 .seg svg.i {
   width: 14px;
   height: 14px;
+}
+
+.seg :has(> :focus-visible) {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+
+.seg label {
+  cursor: pointer;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* cards */

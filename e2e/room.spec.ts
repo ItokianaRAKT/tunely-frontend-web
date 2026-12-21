@@ -9,10 +9,10 @@ test('creates a room and shows the live queue', async ({ page }) => {
   await page.goto('/')
   await clerk.signIn({ page, emailAddress: process.env.E2E_USER_EMAIL! })
 
-  await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Créer une Room' })).toBeVisible()
 
+  await page.getByRole('radio', { name: /Remote/ }).check()
   await page.getByRole('button', { name: /Créer une Room/ }).click()
-  await page.getByRole('button', { name: /Remote/ }).click()
 
   await expect(page.getByRole('heading', { name: '505' })).toBeVisible()
   await expect(page.getByText('Midnight City')).toBeVisible()
