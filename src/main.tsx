@@ -1,9 +1,9 @@
 import { ClerkProvider } from '@clerk/react'
-import { dark } from '@clerk/themes'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { clerkAppearance } from './clerkAppearance'
 import { AppProvider } from './context/AppContext'
 
 const publishableKey =
@@ -15,13 +15,11 @@ if (!publishableKey) {
   )
 }
 
-const clerkAppearance = { theme: dark }
-
 const clerkLocalization = {
   signIn: {
     start: {
       title: 'Tunely',
-      subtitle: 'The Listening Space',
+      subtitle: 'Connectez-vous pour rejoindre la Room',
     },
   },
 }
