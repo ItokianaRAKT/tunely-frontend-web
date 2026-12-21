@@ -6,9 +6,9 @@ import { Stage } from './Stage'
 const track = { title: '505', artist: 'Arctic Monkeys', duration: 253, gradient: '' }
 
 describe('Stage', () => {
-  it('lets a guest vote to skip and shows the tally', async () => {
+  it('gives a guest no playback controls', async () => {
     const user = userEvent.setup()
-    const onVoteSkip = vi.fn()
+    const onSeek = vi.fn()
     render(
       <Stage
         track={track}
@@ -16,17 +16,17 @@ describe('Stage', () => {
         playing
         listeners={3}
         readOnly
-        skipVotes={{ count: 2, required: 3 }}
         onTogglePlay={vi.fn()}
-        onSeek={vi.fn()}
-        onVoteSkip={onVoteSkip}
+        onSeek={onSeek}
       />,
     )
 
-    expect(screen.getByText('2/3')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Lecture / pause' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Passer/ }))
-    expect(onVoteSkip).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    const bar = screen.getByRole('slider')
+    await user.pointer({ keys: '[MouseLeft]', target: bar })
+    bar.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(onSeek).not.toHaveBeenCalled()
   })
 
   it('gives the host play and skip controls', async () => {

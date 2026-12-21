@@ -17,12 +17,9 @@ type StageProps = {
   /** Host may start the queue even when nothing is playing yet. */
   canStart?: boolean
   banner?: string
-  skipVotes?: { count: number; required: number } | null
   onTogglePlay: () => void
   onSeek: (seconds: number) => void
   onSkip?: () => void
-  /** Guests ask to skip; the server counts the votes. */
-  onVoteSkip?: () => void
 }
 
 const WAVE_BARS = 72
@@ -53,11 +50,9 @@ export function Stage({
   canTogglePlayback = false,
   canStart = false,
   banner,
-  skipVotes = null,
   onTogglePlay,
   onSeek,
   onSkip,
-  onVoteSkip,
 }: StageProps) {
   const barRef = useRef<HTMLDivElement>(null)
   const progress = track && track.duration > 0 ? Math.min(1, time / track.duration) : 0
@@ -178,45 +173,31 @@ export function Stage({
         </div>
       )}
 
-      {(canTogglePlayback && (track || canStart)) || (!canTogglePlayback && track && onVoteSkip) ? (
+      {canTogglePlayback && (track || canStart) && (
         <div className="ctl">
-          {canTogglePlayback ? (
-            <>
-              <button
-                className="pp"
-                aria-label={track ? 'Lecture / pause' : 'Lancer la lecture'}
-                onClick={onTogglePlay}
-              >
-                {track && playing ? (
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <rect x="6" y="4" width="4" height="16" rx="1" />
-                    <rect x="14" y="4" width="4" height="16" rx="1" />
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M8 5v14l11-7z" />
-                  </svg>
-                )}
-              </button>
-              {track && onSkip && (
-                <button className="round" aria-label="Passer la chanson" onClick={onSkip}>
-                  <Icon name="skip" />
-                </button>
-              )}
-            </>
-          ) : (
-            <button className="btn vote-skip" onClick={onVoteSkip}>
+          <button
+            className="pp"
+            aria-label={track ? 'Lecture / pause' : 'Lancer la lecture'}
+            onClick={onTogglePlay}
+          >
+            {track && playing ? (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="6" y="4" width="4" height="16" rx="1" />
+                <rect x="14" y="4" width="4" height="16" rx="1" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            )}
+          </button>
+          {track && onSkip && (
+            <button className="round" aria-label="Passer la chanson" onClick={onSkip}>
               <Icon name="skip" />
-              Passer
-              {skipVotes && (
-                <span className="tally">
-                  {skipVotes.count}/{skipVotes.required}
-                </span>
-              )}
             </button>
           )}
         </div>
-      ) : null}
+      )}
 
       <footer className="stage-foot">
         <span className="next">

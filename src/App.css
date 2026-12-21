@@ -786,14 +786,6 @@
   border-color: var(--ink);
 }
 
-.tally {
-  padding: 3px 7px;
-  border-radius: 999px;
-  background: var(--red-soft);
-  color: var(--red-deep);
-  font: 400 11px/1 var(--mono);
-}
-
 .stage-foot {
   margin-top: auto;
   display: flex;

@@ -79,13 +79,11 @@ export function RoomPage() {
     status,
     closeReason,
     clockOffset,
-    skipVotes,
     error: commandError,
     sendPlay,
     sendPause,
     sendSeek,
     sendHostSkip,
-    sendVoteSkip,
     sendAddTrack,
     sendVote,
     sendRemoveTrack,
@@ -255,8 +253,9 @@ export function RoomPage() {
   )
 
   const skipTrack = useCallback(() => {
+    if (!isHost) return
     if (!sendHostSkip()) showToast('Connexion perdue · action impossible')
-  }, [sendHostSkip, showToast])
+  }, [isHost, sendHostSkip, showToast])
 
   const leave = useCallback(async () => {
     if (isHost) {
@@ -319,10 +318,6 @@ export function RoomPage() {
     },
     [sendVote, showToast],
   )
-
-  const voteSkip = useCallback(() => {
-    if (!sendVoteSkip()) showToast('Connexion perdue · vote impossible')
-  }, [sendVoteSkip, showToast])
 
   const removeTrack = useCallback(
     (trackId: string) => {
@@ -480,11 +475,9 @@ export function RoomPage() {
             canTogglePlayback={isHost}
             canStart={isHost && queue.length > 0 && !currentTrack}
             banner={banner}
-            skipVotes={skipVotes}
             onTogglePlay={togglePlay}
             onSeek={seekTo}
             onSkip={skipTrack}
-            onVoteSkip={voteSkip}
           />
           <QueuePanel
             tracks={uiQueue}
