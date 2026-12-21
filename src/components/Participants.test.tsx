@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { StatusStrip } from './StatusStrip'
+import { Participants } from './Participants'
 import type { Participant } from '../data/participants'
 
 const participants: Participant[] = [
@@ -9,16 +9,15 @@ const participants: Participant[] = [
   { id: 'u2', name: 'Léo', initials: 'LR', color: '#244cff', username: 'leo' },
 ]
 
-function renderStrip(overrides: Record<string, unknown> = {}) {
+function renderParticipants(overrides: Record<string, unknown> = {}) {
   const callbacks = {
     onNameHost: vi.fn(),
     onDelegate: vi.fn(),
     onKick: vi.fn(),
   }
   render(
-    <StatusStrip
+    <Participants
       participants={participants}
-      time={0}
       hostId="host"
       playback="in-person"
       speakerId="host"
@@ -32,10 +31,10 @@ function renderStrip(overrides: Record<string, unknown> = {}) {
   return callbacks
 }
 
-describe('StatusStrip', () => {
+describe('Participants', () => {
   it('lets the host delegate playback, transfer ownership and kick', async () => {
     const user = userEvent.setup()
-    const callbacks = renderStrip()
+    const callbacks = renderParticipants()
 
     await user.click(screen.getByRole('button', { name: 'Voir la liste des participants' }))
     await user.click(screen.getByRole('button', { name: 'Donner la lecture' }))
@@ -49,7 +48,7 @@ describe('StatusStrip', () => {
 
   it('shows no management actions to a guest', async () => {
     const user = userEvent.setup()
-    renderStrip({
+    renderParticipants({
       viewerId: 'u2',
       canNameHost: false,
       canKick: false,

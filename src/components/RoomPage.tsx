@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Icon, IconSprite, type IconName } from './Icon'
-import { Sidebar } from './Sidebar'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { IconSprite } from './Icon'
+import { RoomHeader } from './RoomHeader'
 import { Stage } from './Stage'
 import { QueuePanel } from './QueuePanel'
 import type { Vote } from './QueuePanel'
-import { StatusStrip } from './StatusStrip'
+import { Participants } from './Participants'
 import { AddTrackDialog } from './AddTrackDialog'
 import { usePlayer } from '../hooks/usePlayer'
 import { errorMessage } from '../api/rooms'
@@ -14,7 +14,16 @@ import { useApp } from '../context/app-context'
 import type { DisplayParticipant, PlaybackMode } from '../context/app-context'
 import type { QueueTrack, RoomParticipant } from '../types/ws'
 
-const PARTICIPANT_COLORS = ['#3b3d40', '#244cff', '#6a6b6d', '#8a8b8d', '#a5a6a8', '#c2c3c5']
+const PARTICIPANT_COLORS = ['#18191b', '#ff1744', '#55534d', '#8c8a83', '#2b2c2f', '#c2102f']
+
+// Wide screens carry the add button in the header, narrow ones above the queue.
+const WIDE_QUERY = '(min-width: 1024px)'
+function subscribeWide(onChange: () => void) {
+  const media = window.matchMedia?.(WIDE_QUERY)
+  media?.addEventListener('change', onChange)
+  return () => media?.removeEventListener('change', onChange)
+}
+const isWide = () => window.matchMedia?.(WIDE_QUERY).matches ?? false
 
 function toDisplayParticipant(person: RoomParticipant): DisplayParticipant {
   const name = person.username
@@ -70,13 +79,11 @@ export function RoomPage() {
     status,
     closeReason,
     clockOffset,
-    skipVotes,
     error: commandError,
     sendPlay,
     sendPause,
     sendSeek,
     sendHostSkip,
-    sendVoteSkip,
     sendAddTrack,
     sendVote,
     sendRemoveTrack,
@@ -84,15 +91,16 @@ export function RoomPage() {
     sendSettings,
   } = roomSocket
 
-  const [toast, setToast] = useState<{ text: string; icon?: IconName } | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [queueOpen, setQueueOpen] = useState(true)
   const [votes, setVotes] = useState<Record<string, Vote>>({})
   const [audioBlocked, setAudioBlocked] = useState(false)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  const showToast = useCallback((message: string, icon?: IconName) => {
-    setToast(icon ? { text: message, icon } : { text: message })
+  const wide = useSyncExternalStore(subscribeWide, isWide, () => false)
+
+  const showToast = useCallback((message: string) => {
+    setToast(message)
     clearTimeout(toastTimer.current)
     toastTimer.current = setTimeout(() => setToast(null), 2400)
   }, [])
@@ -101,9 +109,9 @@ export function RoomPage() {
   const [seenErrorAt, setSeenErrorAt] = useState<number | null>(null)
   const errorToast =
     commandError && commandError.at !== seenErrorAt
-      ? { text: COMMAND_ERROR_MESSAGES[commandError.code] ?? 'Action refusée par la Room' }
+      ? COMMAND_ERROR_MESSAGES[commandError.code] ?? 'Action refusée par la Room'
       : null
-  const shownToast: { text: string; icon?: IconName } | null = errorToast ?? toast
+  const shownToast = errorToast ?? toast
   useEffect(() => {
     if (!commandError) return undefined
     const timer = setTimeout(() => setSeenErrorAt(commandError.at), 2400)
@@ -245,8 +253,9 @@ export function RoomPage() {
   )
 
   const skipTrack = useCallback(() => {
+    if (!isHost) return
     if (!sendHostSkip()) showToast('Connexion perdue · action impossible')
-  }, [sendHostSkip, showToast])
+  }, [isHost, sendHostSkip, showToast])
 
   const leave = useCallback(async () => {
     if (isHost) {
@@ -310,10 +319,6 @@ export function RoomPage() {
     [sendVote, showToast],
   )
 
-  const voteSkip = useCallback(() => {
-    if (!sendVoteSkip()) showToast('Connexion perdue · vote impossible')
-  }, [sendVoteSkip, showToast])
-
   const removeTrack = useCallback(
     (trackId: string) => {
       if (!isHost) return
@@ -372,10 +377,6 @@ export function RoomPage() {
     [findParticipant, isHost, sendKick, showToast],
   )
 
-  const navigateHome = useCallback(() => {
-    void leave()
-  }, [leave])
-
   const speakerName = participants.find((person) => person.id === speakerId)?.name
   const baseBanner =
     mode === 'REMOTE'
@@ -404,22 +405,24 @@ export function RoomPage() {
 
   const connecting = status === 'connecting' || status === 'reconnecting' || (status === 'connected' && !liveRoom)
 
-  if (status === 'closed' && closeReason) {
+  if (status === 'closed') {
     return (
       <>
         <IconSprite />
-        <main className="shell paused" id="app">
-          <div className="room-state" role="status" aria-live="polite">
-            <div className="room-state-card">
-              <p className="eyebrow">Room</p>
-              <h2>{closedTitle}</h2>
-              <p className="room-state-sub">
-                {closeReason === 'auth'
-                  ? 'Reconnectez-vous pour continuer.'
+        <main className="room-state" role="status" aria-live="polite">
+          <div className="card room-state-card">
+            <p className="eyebrow">[ Room terminée ]</p>
+            <h2>{closedTitle}</h2>
+            <p className="room-state-sub">
+              {closeReason === 'auth'
+                ? 'Reconnectez-vous pour continuer.'
+                : closeReason === 'lost'
+                  ? 'Le serveur ne répond plus. Vous pouvez revenir à l’accueil et rejoindre la Room.'
                   : 'Vous pouvez revenir à l’accueil.'}
-              </p>
-              <button className="btn primary" onClick={clearRoom}>Retour à l’accueil</button>
-            </div>
+            </p>
+            <button className="btn dark block" onClick={clearRoom}>
+              Retour à l’accueil
+            </button>
           </div>
         </main>
       </>
@@ -429,78 +432,74 @@ export function RoomPage() {
   return (
     <>
       <IconSprite />
-      <main className={player.playing ? 'shell' : 'shell paused'} id="app">
+      <div className="room">
         {connecting && (
-          <div className="room-banner room-banner-connecting" role="status" aria-live="polite">
-            Connexion à la room…
+          <div className="conn" role="status" aria-live="polite">
+            <span className="dot" />
+            {status === 'reconnecting' ? 'Reconnexion à la Room…' : 'Connexion à la Room…'}
           </div>
         )}
-        <Sidebar
+        <RoomHeader
+          name={room?.name ?? 'Room'}
           code={code}
           playback={playback}
           canDissolve={isHost}
           onCopy={copyCode}
-          onNav={navigateHome}
-          onDissolve={dissolve}
+          onAdd={wide ? () => setAdding(true) : undefined}
+          onLeave={() => void leave()}
+          onDissolve={() => void dissolve()}
+          people={
+            <Participants
+              participants={participants}
+              hostId={liveRoom?.hostId ?? ''}
+              playback={playback}
+              speakerId={speakerId}
+              viewerId={userId ?? ''}
+              canNameHost={isHost}
+              canKick={isHost}
+              onNameHost={nameHost}
+              onDelegate={delegate}
+              onKick={kick}
+            />
+          }
         />
-        <Stage
-          track={uiTrack}
-          index={activeIndex}
-          time={player.time}
-          readOnly={!isHost}
-          canTogglePlayback={isHost}
-          canStart={isHost && queue.length > 0 && !currentTrack}
-          banner={banner}
-          onTogglePlay={togglePlay}
-          onSeek={seekTo}
-          onSkip={skipTrack}
-        />
-        <QueuePanel
-          tracks={uiQueue}
-          currentIndex={activeIndex}
-          votes={votes}
-          skipVotes={skipVotes}
-          participantCount={participants.length}
-          canAdd
-          canRemove={isHost}
-          canQuit={!isHost}
-          open={queueOpen}
-          onToggle={() => setQueueOpen((value) => !value)}
-          onVote={vote}
-          onVoteSkip={voteSkip}
-          onAdd={() => setAdding(true)}
-          onRemove={removeTrack}
-          onQuit={leave}
-        />
-        <StatusStrip
-          track={uiTrack}
-          time={player.time}
-          upcoming={nextTrack}
-          participants={participants}
-          hostId={liveRoom?.hostId ?? ''}
-          playback={playback}
-          speakerId={speakerId}
-          viewerId={userId ?? ''}
-          canNameHost={isHost}
-          canKick={isHost}
-          onNameHost={nameHost}
-          onDelegate={delegate}
-          onKick={kick}
-        />
-      </main>
-
-      {connecting && (
-        <div className="conn" role="status" aria-live="polite">
-          <span className="dot" />
-          {status === 'reconnecting' ? 'Reconnexion à la Room…' : 'Connexion à la Room…'}
-        </div>
-      )}
+        <main className="room-main" id="app">
+          <Stage
+            track={uiTrack}
+            time={player.time}
+            playing={player.playing}
+            score={currentTrack?.score}
+            listeners={participants.length}
+            upcoming={nextTrack}
+            readOnly={!isHost}
+            canTogglePlayback={isHost}
+            canStart={isHost && queue.length > 0 && !currentTrack}
+            banner={banner}
+            onTogglePlay={togglePlay}
+            onSeek={seekTo}
+            onSkip={skipTrack}
+          />
+          <QueuePanel
+            tracks={uiQueue}
+            currentIndex={currentTrack ? activeIndex : -1}
+            votes={votes}
+            canAdd={!wide}
+            canRemove={isHost}
+            onVote={vote}
+            onAdd={() => setAdding(true)}
+            onRemove={removeTrack}
+          />
+        </main>
+        <footer className="page-foot">
+          Tunely sync · {participants.length} à l’écoute · Room {code}
+        </footer>
+      </div>
 
       {audioBlocked && player.resumeAudio && (
         <div className="conn action" role="alert">
           Le navigateur a bloqué le son.
           <button
-            className="btn"
+            className="btn primary"
             onClick={() => {
               player.resumeAudio?.()
               setAudioBlocked(false)
@@ -508,24 +507,6 @@ export function RoomPage() {
           >
             Activer le son
           </button>
-        </div>
-      )}
-
-      {status === 'closed' && (
-        <div className="conn-screen" role="alert">
-          <div>
-            <h2>{closedTitle}</h2>
-            <p>
-              {closeReason === 'lost'
-                ? 'Le serveur ne répond plus. Vous pouvez revenir à l’accueil et rejoindre la Room.'
-                : closeReason === 'auth'
-                  ? 'Reconnectez-vous pour continuer.'
-                  : 'La session est terminée.'}
-            </p>
-            <button className="btn primary" onClick={clearRoom}>
-              Retour à l’accueil
-            </button>
-          </div>
         </div>
       )}
 
@@ -541,10 +522,7 @@ export function RoomPage() {
         role="status"
         aria-live="polite"
       >
-        {shownToast?.icon && (
-          <Icon name={shownToast.icon} className={shownToast.icon === 'like' ? 'up' : undefined} />
-        )}
-        {shownToast?.text}
+        {shownToast}
       </div>
     </>
   )
