@@ -112,7 +112,8 @@ export function useYouTubePlayer(options: PlayerOptions): YouTubeController | nu
   }, [clearWatchdog])
 
   const ensurePlayer = useCallback(async () => {
-    if (playerRef.current) return
+    // createdWithRef marks a player under construction, playerRef a ready one.
+    if (playerRef.current || createdWithRef.current !== null) return
     const wrapper = wrapperRef.current
     if (!wrapper) return
     const api = await loadYouTubeApi()
@@ -120,7 +121,7 @@ export function useYouTubePlayer(options: PlayerOptions): YouTubeController | nu
       optionsRef.current.onError()
       return
     }
-    if (playerRef.current) return
+    if (playerRef.current || createdWithRef.current !== null) return
     const target = wrapper.firstElementChild as HTMLElement
     const videoId = pendingRef.current.videoId ?? ''
     createdWithRef.current = videoId
@@ -141,6 +142,8 @@ export function useYouTubePlayer(options: PlayerOptions): YouTubeController | nu
       },
       events: {
         onReady: () => {
+          // The player's methods only exist from here: until now calls stay pending.
+          playerRef.current = player
           const pending = pendingRef.current
           if (pending.videoId && pending.videoId !== createdWithRef.current) {
             player.cueVideoById(pending.videoId)
@@ -172,7 +175,6 @@ export function useYouTubePlayer(options: PlayerOptions): YouTubeController | nu
         onError: () => optionsRef.current.onError(),
       },
     })
-    playerRef.current = player
     pollRef.current = window.setInterval(() => {
       const current = playerRef.current
       if (!current || current.getPlayerState() !== STATE_PLAYING) return
