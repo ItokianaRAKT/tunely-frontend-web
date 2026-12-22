@@ -12,8 +12,6 @@ type PlayerOptions = {
   clockOffset: number
   /** False on a phone that must stay silent (PARTY mode, another speaker). */
   shouldPlayAudio: boolean
-  /** Host only: called when the local YouTube player reaches the end. */
-  onEnded?: () => void
   onError?: () => void
   onPlayBlocked?: () => void
 }
@@ -29,7 +27,6 @@ export function usePlayer({
   state,
   clockOffset,
   shouldPlayAudio,
-  onEnded,
   onError,
   onPlayBlocked,
 }: PlayerOptions) {
@@ -58,9 +55,7 @@ export function usePlayer({
   const yt = useYouTubePlayer({
     enabled: shouldPlayAudio && !!track?.videoId,
     onTick: handleTick,
-    onEnded: () => onEnded?.(),
     onError: () => onError?.(),
-    onPlayingChange: () => undefined,
     onPlayBlocked: () => onPlayBlocked?.(),
   })
 
@@ -69,11 +64,8 @@ export function usePlayer({
       ? (now + clockOffset - state.startAt) / 1000
       : (state?.pausedAtPosition ?? 0)
 
-  const duration = track
-    ? track.durationSeconds > 0
-      ? track.durationSeconds
-      : (youtubeDurations[track.id] ?? 0)
-    : 0
+  // The loaded video's own length wins: a clip can outlast the release iTunes reports.
+  const duration = track ? (youtubeDurations[track.id] ?? track.durationSeconds) : 0
 
   const time = useMemo(() => {
     const position = Math.max(0, serverPosition)

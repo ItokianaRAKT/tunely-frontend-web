@@ -144,18 +144,26 @@ describe('RoomClient', () => {
     client.disconnect()
   })
 
-  it('sends play then seek to resume at a position', async () => {
+  it('resumes at a position with a single HOST_PLAY', async () => {
     const { client, socket } = await connectClient()
     socket.emit('ROOM_STATE', roomState())
 
     client.sendPlay(track, 30)
 
     const payloads = socket.payloads()
-    expect(payloads[0]).toEqual({
-      event: 'HOST_PLAY',
-      data: { trackId: 't1', videoId: 'abc', pausedAtPosition: 30 },
-    })
-    expect(payloads[1]).toEqual({ event: 'HOST_SEEK', data: { position: 30 } })
+    expect(payloads).toEqual([
+      { event: 'HOST_PLAY', data: { trackId: 't1', videoId: 'abc', pausedAtPosition: 30 } },
+    ])
+    client.disconnect()
+  })
+
+  it('keeps commands usable when detached from the client', async () => {
+    const { client, socket } = await connectClient()
+    // useRoomSocket hands these out as plain functions.
+    const { sendSettings, sendAddTrack } = client
+    expect(sendSettings({ mode: 'PARTY' })).toBe(true)
+    expect(sendAddTrack({ title: 'One More Time', artist: 'Daft Punk' })).toBe(true)
+    expect(socket.payloads().map((m) => m.event)).toEqual(['UPDATE_ROOM_SETTINGS', 'ADD_TRACK'])
     client.disconnect()
   })
 
@@ -179,6 +187,29 @@ describe('RoomClient', () => {
 
     expect(client.getSnapshot().status).toBe('closed')
     expect(client.getSnapshot().closeReason).toBe('room-closed')
+  })
+
+  it('keeps the user id of a participant who joins', async () => {
+    const { client, socket } = await connectClient()
+    socket.emit('ROOM_STATE', roomState())
+    socket.emit('participant_joined', {
+      serverTime: Date.now(),
+      username: 'Grace',
+      role: 'guest',
+      userId: 'user_grace',
+    })
+    expect(client.getSnapshot().room?.participants).toContainEqual(
+      expect.objectContaining({ username: 'Grace', userId: 'user_grace' }),
+    )
+    client.disconnect()
+  })
+
+  it('exposes a refused command so the page can explain it', async () => {
+    const { client, socket } = await connectClient()
+    socket.emit('ERROR', { serverTime: Date.now(), action: 'ADD_TRACK', code: 'TRACK_NOT_FOUND' })
+    expect(client.getSnapshot().error).toMatchObject({ action: 'ADD_TRACK', code: 'TRACK_NOT_FOUND' })
+    expect(client.getSnapshot().status).toBe('connected')
+    client.disconnect()
   })
 
   it('retries a dropped connection and gives up after five attempts', async () => {

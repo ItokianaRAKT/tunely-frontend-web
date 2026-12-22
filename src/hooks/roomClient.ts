@@ -2,6 +2,7 @@ import { roomSocketUrl } from '../api/rooms'
 import {
   parseServerMessage,
   type CloseReason,
+  type CommandError,
   type ConnectionStatus,
   type QueueTrack,
   type RoomMode,
@@ -28,6 +29,8 @@ export type RoomSocketState = {
   clockOffset: number
   room: RoomState | null
   skipVotes: SkipVotes | null
+  /** Last refused command; `at` makes repeated identical errors distinct. */
+  error: (CommandError & { at: number }) | null
 }
 
 const INITIAL_STATE: RoomSocketState = {
@@ -36,6 +39,7 @@ const INITIAL_STATE: RoomSocketState = {
   clockOffset: 0,
   room: null,
   skipVotes: null,
+  error: null,
 }
 
 /**
@@ -153,6 +157,14 @@ export class RoomClient {
         this.finish('left')
         return
       }
+      if (event.code === 4001) {
+        this.finish('auth')
+        return
+      }
+      if (event.code === 4003 || event.code === 4004) {
+        this.finish('lost')
+        return
+      }
       this.retry()
     }
   }
@@ -260,7 +272,7 @@ export class RoomClient {
                 id: 0,
                 username: message.data.username,
                 role: message.data.role,
-                userId: null,
+                userId: message.data.userId,
               },
             ],
           }
@@ -278,6 +290,11 @@ export class RoomClient {
       case 'room_closed':
         this.update({ status: 'closed', closeReason: 'room-closed' })
         this.stop()
+        return
+      case 'ERROR':
+        this.update({
+          error: { action: message.data.action, code: message.data.code, at: Date.now() },
+        })
         return
       case 'host_transferred':
         // The ROOM_STATE broadcast that follows carries the new roles.
@@ -300,36 +317,39 @@ export class RoomClient {
   }
 
   /**
-   * Start (or resume) a track. The backend resets `startAt` on HOST_PLAY, so
-   * a non-zero resume position also needs a HOST_SEEK to keep the position.
+   * Start (or resume) a track at `position` seconds; the server folds the
+   * position into `startAt`.
    */
-  sendPlay(track: QueueTrack, position: number) {
-    const sent = this.send('HOST_PLAY', {
+  sendPlay = (track: QueueTrack, position: number) =>
+    this.send('HOST_PLAY', {
       trackId: track.id,
       videoId: track.videoId ?? '',
       pausedAtPosition: position,
     })
-    if (sent && position > 0) this.send('HOST_SEEK', { position })
-    return sent
-  }
 
-  sendPause(position: number) {
+  sendPause = (position: number) => {
     return this.send('HOST_PAUSE', { pausedAtPosition: position })
   }
 
-  sendSeek(position: number) {
+  sendSeek = (position: number) => {
     return this.send('HOST_SEEK', { position })
   }
 
-  sendHostSkip() {
-    return this.send('HOST_SKIP')
+  /** With `trackId`, the server skips only if that track is still the one playing. */
+  sendHostSkip = (trackId?: string) => {
+    return this.send('HOST_SKIP', trackId ? { trackId } : {})
   }
 
-  sendVoteSkip() {
+  /** Report the loaded video's real length; the server ends the track from it. */
+  sendTrackDuration = (trackId: string, durationSeconds: number) => {
+    return this.send('TRACK_DURATION', { trackId, durationSeconds })
+  }
+
+  sendVoteSkip = () => {
     return this.send('VOTE_SKIP')
   }
 
-  sendAddTrack(input: AddTrackInput) {
+  sendAddTrack = (input: AddTrackInput) => {
     return this.send('ADD_TRACK', {
       title: input.title,
       artist: input.artist,
@@ -338,19 +358,19 @@ export class RoomClient {
     })
   }
 
-  sendVote(trackId: string, value: 1 | -1) {
+  sendVote = (trackId: string, value: 1 | -1) => {
     return this.send(value > 0 ? 'LIKE' : 'DISLIKE', { trackId })
   }
 
-  sendRemoveTrack(trackId: string) {
+  sendRemoveTrack = (trackId: string) => {
     return this.send('REMOVE_TRACK', { trackId })
   }
 
-  sendKick(username: string) {
+  sendKick = (username: string) => {
     return this.send('KICK_PARTICIPANT', { username })
   }
 
-  sendSettings(settings: { mode?: RoomMode; playerUserId?: string | null }) {
+  sendSettings = (settings: { mode?: RoomMode; playerUserId?: string | null }) => {
     const data: Record<string, unknown> = {}
     if (settings.mode !== undefined) data.mode = settings.mode
     if (settings.playerUserId !== undefined) data.playerUserId = settings.playerUserId

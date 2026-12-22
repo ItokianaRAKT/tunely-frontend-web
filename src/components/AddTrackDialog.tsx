@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Icon } from './Icon'
 import { searchITunes } from '../api/itunes'
 import type { ITunesTrack } from '../api/itunes'
 import type { NewTrack } from '../data/tracks'
@@ -6,12 +7,17 @@ import type { NewTrack } from '../data/tracks'
 type AddTrackDialogProps = {
   open: boolean
   onClose: () => void
-  onAdd: (track: NewTrack) => void
+  onAdd: (tracks: NewTrack[]) => void
 }
 
 type SearchPhase = 'idle' | 'searching' | 'empty' | 'error'
 
 const SEARCH_DELAY_MS = 350
+
+/** iTunes matches every word across title and artist, so one query covers both fields. */
+function searchTerm(title: string, artist: string) {
+  return `${title.trim()} ${artist.trim()}`.trim()
+}
 
 function formatTime(seconds: number) {
   const total = Math.floor(seconds)
@@ -25,7 +31,7 @@ export function AddTrackDialog({ open, onClose, onAdd }: AddTrackDialogProps) {
   const [title, setTitle] = useState('')
   const [artist, setArtist] = useState('')
   const [results, setResults] = useState<ITunesTrack[]>([])
-  const [picked, setPicked] = useState<ITunesTrack | null>(null)
+  const [selected, setSelected] = useState<ITunesTrack[]>([])
   const [phase, setPhase] = useState<SearchPhase>('idle')
   const [submitting, setSubmitting] = useState(false)
 
@@ -37,7 +43,7 @@ export function AddTrackDialog({ open, onClose, onAdd }: AddTrackDialogProps) {
       setTitle('')
       setArtist('')
       setResults([])
-      setPicked(null)
+      setSelected([])
       setPhase('idle')
     }
   }
@@ -53,13 +59,12 @@ export function AddTrackDialog({ open, onClose, onAdd }: AddTrackDialogProps) {
     }
   }, [open])
 
-  // Debounced iTunes lookup: typing in the title field searches for the
-  // official release, a picked result fills the fields with its exact
-  // values, and any manual edit drops the selection again.
+  // Debounced iTunes lookup: typing a title, an artist or both searches for
+  // official releases. Picked results stay selected across searches, so
+  // tracks from several searches can be added together.
   useEffect(() => {
     if (!open) return
-    const term = title.trim()
-    if (picked && term === picked.title && artist.trim() === picked.artist) return
+    const term = searchTerm(title, artist)
     if (term.length < 2) return
 
     const controller = new AbortController()
@@ -82,27 +87,43 @@ export function AddTrackDialog({ open, onClose, onAdd }: AddTrackDialogProps) {
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [open, title, artist, picked])
+  }, [open, title, artist])
 
-  const pick = (track: ITunesTrack) => {
-    setPicked(track)
-    setTitle(track.title)
-    setArtist(track.artist)
+  const clearResults = () => {
+    setResults([])
+    setPhase('idle')
+  }
+
+  const isSelected = (track: ITunesTrack) => selected.some((item) => item.id === track.id)
+
+  const toggle = (track: ITunesTrack) => {
+    setSelected((current) =>
+      current.some((item) => item.id === track.id)
+        ? current.filter((item) => item.id !== track.id)
+        : [...current, track],
+    )
   }
 
   const handleSubmit = () => {
+    if (submitting) return
+    if (selected.length > 0) {
+      setSubmitting(true)
+      onAdd(
+        selected.map((track) => ({
+          title: track.title,
+          artist: track.artist,
+          duration: track.duration,
+          art: track.art,
+        })),
+      )
+      return
+    }
+    // Nothing picked: add the typed title and artist as they are.
     const cleanTitle = title.trim()
     const cleanArtist = artist.trim()
-    if (!cleanTitle || !cleanArtist || submitting) return
-
-    const exact = picked && picked.title === cleanTitle && picked.artist === cleanArtist
+    if (!cleanTitle || !cleanArtist) return
     setSubmitting(true)
-    onAdd({
-      title: cleanTitle,
-      artist: cleanArtist,
-      duration: exact ? picked.duration : undefined,
-      art: exact ? picked.art : undefined,
-    })
+    onAdd([{ title: cleanTitle, artist: cleanArtist, duration: undefined, art: undefined }])
   }
 
   const hint =
@@ -122,37 +143,40 @@ export function AddTrackDialog({ open, onClose, onAdd }: AddTrackDialogProps) {
   return (
     <dialog ref={dialogRef} onClose={handleClose}>
       <form method="dialog" onSubmit={handleSubmit}>
-        <h4>Ajouter un titre</h4>
+        <header className="dlg-head">
+          <h4>Ajouter un titre à la file</h4>
+          <button type="button" className="x" aria-label="Fermer" onClick={handleClose}>
+            <Icon name="plus" />
+          </button>
+        </header>
         <label>
           Titre
           <input
             ref={titleRef}
-            required
+            required={selected.length === 0}
             maxLength={96}
             autoComplete="off"
             placeholder="Rechercher un titre (iTunes)"
             value={title}
             onChange={(event) => {
               const value = event.target.value
-              setPicked(null)
               setTitle(value)
-              if (value.trim().length < 2) {
-                setResults([])
-                setPhase('idle')
-              }
+              if (searchTerm(value, artist).length < 2) clearResults()
             }}
           />
         </label>
         <label>
           Artiste
           <input
-            required
+            required={selected.length === 0}
             maxLength={64}
             autoComplete="off"
+            placeholder="Rechercher un artiste (iTunes)"
             value={artist}
             onChange={(event) => {
-              setPicked(null)
-              setArtist(event.target.value)
+              const value = event.target.value
+              setArtist(value)
+              if (searchTerm(title, value).length < 2) clearResults()
             }}
           />
         </label>
@@ -164,9 +188,9 @@ export function AddTrackDialog({ open, onClose, onAdd }: AddTrackDialogProps) {
                 <li key={track.id}>
                   <button
                     type="button"
-                    className={picked?.id === track.id ? 'res on' : 'res'}
-                    aria-pressed={picked?.id === track.id}
-                    onClick={() => pick(track)}
+                    className={isSelected(track) ? 'res on' : 'res'}
+                    aria-pressed={isSelected(track)}
+                    onClick={() => toggle(track)}
                   >
                     {track.art && <img src={track.art} alt="" />}
                     <span className="meta">
@@ -184,8 +208,12 @@ export function AddTrackDialog({ open, onClose, onAdd }: AddTrackDialogProps) {
           <button type="button" className="btn" onClick={handleClose} disabled={submitting}>
             Annuler
           </button>
-          <button type="submit" className="btn p" disabled={submitting}>
-            {submitting ? 'Ajout…' : 'Ajouter à la file'}
+          <button type="submit" className="btn primary" disabled={submitting}>
+            {submitting
+              ? 'Ajout…'
+              : selected.length === 0
+                ? 'Ajouter à la file'
+                : `Ajouter ${selected.length} titre${selected.length > 1 ? 's' : ''}`}
           </button>
         </div>
       </form>

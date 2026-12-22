@@ -73,8 +73,8 @@ describe('HomePage', () => {
     const user = userEvent.setup()
     const { createRoom } = renderHome()
 
+    await user.click(screen.getByRole('radio', { name: /Présentiel/ }))
     await user.click(screen.getByRole('button', { name: /Créer une Room/ }))
-    await user.click(screen.getByRole('button', { name: /Présentiel/ }))
 
     await waitFor(() => expect(createRoom).toHaveBeenCalledWith('in-person'))
   })

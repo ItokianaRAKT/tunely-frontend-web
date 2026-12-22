@@ -41,12 +41,15 @@ export type RoomState = {
   /** Playback position when paused, and the resume offset while playing. */
   pausedAtPosition: number
   currentTrack: QueueTrack | null
-  /** All room tracks in creation order (the playing one included). */
+  /** The playing track first, then waiting tracks by score, then age. Played tracks are dropped. */
   queue: QueueTrack[]
   participants: RoomParticipant[]
 }
 
 export type SkipVotes = { count: number; required: number }
+
+/** A command the server refused, sent only to its sender. */
+export type CommandError = { action: string; code: string }
 
 export type ServerEvent =
   | { event: 'ROOM_STATE'; data: RoomState }
@@ -58,11 +61,15 @@ export type ServerEvent =
       event: 'ROOM_SETTINGS_UPDATED'
       data: { serverTime: number; mode: RoomMode; playerUserId: string | null }
     }
-  | { event: 'participant_joined'; data: { serverTime: number; username: string; role: string } }
+  | {
+      event: 'participant_joined'
+      data: { serverTime: number; username: string; role: string; userId: string | null }
+    }
   | { event: 'participant_left'; data: { serverTime: number; username: string } }
   | { event: 'participant_kicked'; data: { serverTime: number; username: string } }
   | { event: 'host_transferred'; data: { serverTime: number; username: string; role: string } }
   | { event: 'room_closed'; data: { serverTime: number; code: string } }
+  | { event: 'ERROR'; data: { serverTime: number } & CommandError }
   /** Events the live room does not need to interpret (track_added, vote_changed, ...). */
   | { event: 'other'; data: Record<string, unknown> }
 
@@ -163,6 +170,7 @@ const joinedSchema = z.object({
   serverTime,
   username: z.string().catch(''),
   role: z.string().catch('guest'),
+  userId: nullableString,
 })
 
 const leftSchema = z.object({ serverTime, username: z.string().catch('') })
@@ -175,24 +183,16 @@ const transferredSchema = z.object({
 
 const closedSchema = z.object({ serverTime, code: z.string().catch('') })
 
+const errorSchema = z.object({
+  serverTime,
+  action: z.string().catch(''),
+  code: z.string().catch(''),
+})
+
 const envelopeSchema = z.object({
   event: z.string().min(1),
   data: z.record(z.string(), z.unknown()).catch({}),
 })
-
-export function parseTrack(raw: unknown): QueueTrack | null {
-  const result = queueTrackSchema.safeParse(raw)
-  return result.success ? result.data : null
-}
-
-export function parseTrackList(raw: unknown): QueueTrack[] {
-  return trackListSchema.parse(raw)
-}
-
-export function parseParticipant(raw: unknown): RoomParticipant | null {
-  const result = participantSchema.safeParse(raw)
-  return result.success ? result.data : null
-}
 
 export function parseRoomState(raw: unknown): RoomState | null {
   const result = roomStateSchema.safeParse(raw)
@@ -253,6 +253,10 @@ export function parseServerMessage(raw: string): ServerEvent | null {
     }
     case 'room_closed': {
       const result = closedSchema.safeParse(data)
+      return result.success ? { event, data: result.data } : null
+    }
+    case 'ERROR': {
+      const result = errorSchema.safeParse(data)
       return result.success ? { event, data: result.data } : null
     }
     default:

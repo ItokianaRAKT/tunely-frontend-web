@@ -1,0 +1,45 @@
+/** Clerk widgets (sign-in card, user menu) dressed in the app's light theme from index.css. */
+export const clerkAppearance = {
+  variables: {
+    colorPrimary: '#ff1744',
+    colorPrimaryForeground: '#ffffff',
+    colorDanger: '#d10a35',
+    colorSuccess: '#1fb455',
+    colorBackground: '#ffffff',
+    colorForeground: '#18191b',
+    colorMutedForeground: '#6d6b65',
+    colorNeutral: '#18191b',
+    colorInput: '#ffffff',
+    colorInputForeground: '#18191b',
+    colorBorder: '#e2dfd6',
+    colorRing: '#ff1744',
+    colorModalBackdrop: 'rgba(24, 25, 27, 0.45)',
+    fontFamily: "'Inter', system-ui, sans-serif",
+    fontFamilyButtons: "'Inter', system-ui, sans-serif",
+    borderRadius: '10px',
+  },
+  elements: {
+    cardBox: {
+      border: '1px solid #e2dfd6',
+      borderRadius: '14px',
+      boxShadow: '0 1px 2px rgba(24, 25, 27, 0.04), 0 8px 24px -12px rgba(24, 25, 27, 0.12)',
+      maxWidth: '100%',
+    },
+    headerTitle: {
+      fontFamily: "'Space Grotesk', system-ui, sans-serif",
+      fontWeight: 700,
+      fontSize: '24px',
+      letterSpacing: '-0.01em',
+    },
+    formButtonPrimary: {
+      minHeight: '44px',
+      borderRadius: '999px',
+      textTransform: 'uppercase',
+      letterSpacing: '0.04em',
+      fontWeight: 600,
+    },
+    socialButtonsBlockButton: { minHeight: '44px', borderRadius: '999px' },
+    formFieldInput: { minHeight: '42px', fontSize: '16px' },
+    footer: { background: '#f4f2ec' },
+  },
+}

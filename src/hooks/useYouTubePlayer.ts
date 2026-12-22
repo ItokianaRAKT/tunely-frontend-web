@@ -25,9 +25,7 @@ declare global {
 type PlayerOptions = {
   enabled: boolean
   onTick: (time: number, duration: number) => void
-  onEnded: () => void
   onError: () => void
-  onPlayingChange: (playing: boolean) => void
   onPlayBlocked: () => void
 }
 
@@ -41,7 +39,6 @@ export type YouTubeController = {
 
 const STATE_ENDED = 0
 const STATE_PLAYING = 1
-const STATE_PAUSED = 2
 const STATE_BUFFERING = 3
 
 const PLAY_WATCHDOG_MS = 1200
@@ -112,7 +109,8 @@ export function useYouTubePlayer(options: PlayerOptions): YouTubeController | nu
   }, [clearWatchdog])
 
   const ensurePlayer = useCallback(async () => {
-    if (playerRef.current) return
+    // createdWithRef marks a player under construction, playerRef a ready one.
+    if (playerRef.current || createdWithRef.current !== null) return
     const wrapper = wrapperRef.current
     if (!wrapper) return
     const api = await loadYouTubeApi()
@@ -120,7 +118,7 @@ export function useYouTubePlayer(options: PlayerOptions): YouTubeController | nu
       optionsRef.current.onError()
       return
     }
-    if (playerRef.current) return
+    if (playerRef.current || createdWithRef.current !== null) return
     const target = wrapper.firstElementChild as HTMLElement
     const videoId = pendingRef.current.videoId ?? ''
     createdWithRef.current = videoId
@@ -141,6 +139,8 @@ export function useYouTubePlayer(options: PlayerOptions): YouTubeController | nu
       },
       events: {
         onReady: () => {
+          // The player's methods only exist from here: until now calls stay pending.
+          playerRef.current = player
           const pending = pendingRef.current
           if (pending.videoId && pending.videoId !== createdWithRef.current) {
             player.cueVideoById(pending.videoId)
@@ -157,22 +157,15 @@ export function useYouTubePlayer(options: PlayerOptions): YouTubeController | nu
           }
         },
         onStateChange: (event: { data?: number }) => {
+          // The server ends tracks on its own clock; the player only clears its watchdog.
           const state = event.data
-          if (state === STATE_ENDED) {
-            clearWatchdog()
-            optionsRef.current.onEnded()
-            return
-          }
-          if (state === STATE_PLAYING || state === STATE_BUFFERING) {
+          if (state === STATE_ENDED || state === STATE_PLAYING || state === STATE_BUFFERING) {
             clearWatchdog()
           }
-          if (state === STATE_PLAYING) optionsRef.current.onPlayingChange(true)
-          if (state === STATE_PAUSED) optionsRef.current.onPlayingChange(false)
         },
         onError: () => optionsRef.current.onError(),
       },
     })
-    playerRef.current = player
     pollRef.current = window.setInterval(() => {
       const current = playerRef.current
       if (!current || current.getPlayerState() !== STATE_PLAYING) return

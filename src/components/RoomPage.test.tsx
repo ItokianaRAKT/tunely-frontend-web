@@ -5,9 +5,23 @@ import { RoomPage } from './RoomPage'
 import type { AppContextValue } from '../context/app-context'
 import type { RoomState } from '../types/ws'
 
+const track = {
+  id: 't1',
+  title: '505',
+  artist: 'Arctic Monkeys',
+  videoId: 'abc',
+  artworkUrl: null,
+  durationSeconds: 253,
+  score: 0,
+}
+
 const mocks = vi.hoisted(() => ({
   sendPlay: vi.fn(() => true),
+  sendTrackDuration: vi.fn(() => true),
   hostId: 'u1' as string,
+  playing: false,
+  /** What the local YouTube player measured (the iTunes length until it loads). */
+  playerDuration: 253,
 }))
 
 vi.mock('../context/app-context', () => ({
@@ -17,6 +31,7 @@ vi.mock('../context/app-context', () => ({
     userId: 'u1',
     room: { code: 'ABC123', name: 'Room', playback: 'remote' },
     roomSocket: {
+      error: null,
       room: {
         serverTime: Date.now(),
         code: 'ABC123',
@@ -27,18 +42,8 @@ vi.mock('../context/app-context', () => ({
         isPlaying: false,
         startAt: null,
         pausedAtPosition: 0,
-        currentTrack: null,
-        queue: [
-          {
-            id: 't1',
-            title: '505',
-            artist: 'Arctic Monkeys',
-            videoId: 'abc',
-            artworkUrl: null,
-            durationSeconds: 253,
-            score: 0,
-          },
-        ],
+        currentTrack: mocks.playing ? track : null,
+        queue: [track],
         participants: [],
       } satisfies RoomState,
       status: 'connected',
@@ -49,6 +54,7 @@ vi.mock('../context/app-context', () => ({
       sendPause: vi.fn(),
       sendSeek: vi.fn(),
       sendHostSkip: vi.fn(),
+      sendTrackDuration: mocks.sendTrackDuration,
       sendVoteSkip: vi.fn(),
       sendAddTrack: vi.fn(),
       sendVote: vi.fn(),
@@ -69,16 +75,16 @@ vi.mock('../hooks/usePlayer', () => ({
   usePlayer: () => ({
     track: null,
     time: 0,
-    duration: 253,
+    duration: mocks.playerDuration,
     playing: false,
     resumeAudio: undefined,
   }),
 }))
 
 vi.mock('./Icon', () => ({ Icon: () => null, IconSprite: () => null }))
-vi.mock('./Sidebar', () => ({ Sidebar: () => null }))
+vi.mock('./RoomHeader', () => ({ RoomHeader: () => null }))
 vi.mock('./QueuePanel', () => ({ QueuePanel: () => null }))
-vi.mock('./StatusStrip', () => ({ StatusStrip: () => null }))
+vi.mock('./Participants', () => ({ Participants: () => null }))
 vi.mock('./AddTrackDialog', () => ({ AddTrackDialog: () => null }))
 vi.mock('./Stage', () => ({
   Stage: ({
@@ -94,6 +100,8 @@ vi.mock('./Stage', () => ({
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.hostId = 'u1'
+  mocks.playing = false
+  mocks.playerDuration = 253
 })
 
 describe('RoomPage', () => {
@@ -114,5 +122,23 @@ describe('RoomPage', () => {
     render(<RoomPage />)
 
     expect(screen.queryByRole('button', { name: 'play' })).not.toBeInTheDocument()
+  })
+
+  it('reports the real video length when it differs from the known one', () => {
+    mocks.playing = true
+    mocks.playerDuration = 261.4
+    render(<RoomPage />)
+
+    expect(mocks.sendTrackDuration).toHaveBeenCalledWith('t1', 261)
+  })
+
+  it('stays quiet when the length is already known or another device plays', () => {
+    mocks.playing = true
+    render(<RoomPage />)
+    mocks.hostId = 'other'
+    mocks.playerDuration = 261
+    render(<RoomPage />)
+
+    expect(mocks.sendTrackDuration).not.toHaveBeenCalled()
   })
 })

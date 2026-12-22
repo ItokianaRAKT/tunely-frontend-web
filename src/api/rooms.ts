@@ -25,12 +25,10 @@ export function roomSocketUrl(code: string): string {
   return `${WS_URL}/rooms/${encodeURIComponent(code)}/ws`
 }
 
+/** The fields of the API's room the app reads; live details come from the socket. */
 export type RoomSummary = {
-  id: number
   name: string
   code: string
-  is_active: boolean
-  created_by: number | null
 }
 
 export class ApiError extends Error {
@@ -95,28 +93,13 @@ export function createRoom(token: string | null, name: string): Promise<RoomSumm
   return request<RoomSummary>('/rooms/', token, { method: 'POST', body: { name } })
 }
 
-export function getRoom(
-  token: string | null,
-  code: string,
-): Promise<RoomSummary & { participants: Array<{ id: number; username: string; role: string }> }> {
+export function getRoom(token: string | null, code: string): Promise<RoomSummary> {
   return request(`/rooms/${encodeURIComponent(code)}`, token)
 }
 
-/**
- * Join a room. The backend answers 409 when the account is already a
- * participant, which is a success for our purposes.
- */
-export async function joinRoom(
-  token: string | null,
-  code: string,
-): Promise<{ alreadyMember: boolean }> {
-  try {
-    await request(`/rooms/${encodeURIComponent(code)}/join`, token, { method: 'POST' })
-    return { alreadyMember: false }
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 409) return { alreadyMember: true }
-    throw error
-  }
+/** Join a room; joining one the account is already in succeeds too. */
+export function joinRoom(token: string | null, code: string): Promise<unknown> {
+  return request(`/rooms/${encodeURIComponent(code)}/join`, token, { method: 'POST' })
 }
 
 export function leaveRoom(token: string | null, code: string): Promise<unknown> {
@@ -145,7 +128,7 @@ export function errorMessage(error: unknown): string {
     if (error.status === 401) return 'Session expirée, reconnectez-vous.'
     if (error.status === 403) return 'Action refusée par le serveur.'
     if (error.status === 404) return 'Room introuvable.'
-    if (error.status === 409) return 'Vous êtes déjà dans cette Room.'
+    if (error.status >= 500) return 'Erreur serveur · réessayez.'
     return error.detail || `Erreur ${error.status}.`
   }
   return error instanceof Error ? error.message : 'Action impossible.'
