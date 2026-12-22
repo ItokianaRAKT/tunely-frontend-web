@@ -35,6 +35,7 @@ export function useRoomSocket(
     sendPause: client.sendPause,
     sendSeek: client.sendSeek,
     sendHostSkip: client.sendHostSkip,
+    sendTrackDuration: client.sendTrackDuration,
     sendVoteSkip: client.sendVoteSkip,
     sendAddTrack: client.sendAddTrack,
     sendVote: client.sendVote,

@@ -84,6 +84,7 @@ export function RoomPage() {
     sendPause,
     sendSeek,
     sendHostSkip,
+    sendTrackDuration,
     sendAddTrack,
     sendVote,
     sendRemoveTrack,
@@ -128,31 +129,19 @@ export function RoomPage() {
   const shouldPlayAudio =
     !!liveRoom && (mode === 'REMOTE' || speakerId === userId)
 
-  // Ended / media-error signals can fire several times for one track before
-  // the server echoes the next one, so skip at most once every two seconds.
-  const skipGuardRef = useRef<{ id: string; at: number } | null>(null)
-  const skipOnce = useCallback(() => {
-    const id = liveRoom?.currentTrack?.id
-    if (!id) return
-    const now = Date.now()
-    const last = skipGuardRef.current
-    if (last && last.id === id && now - last.at < 2000) return
-    skipGuardRef.current = { id, at: now }
-    sendHostSkip()
-  }, [liveRoom?.currentTrack?.id, sendHostSkip])
-
   const player = usePlayer({
     state: liveRoom,
     clockOffset,
     shouldPlayAudio,
-    onEnded: isHost ? skipOnce : undefined,
     onError: () => {
-      if (!isHost) {
+      const id = liveRoom?.currentTrack?.id
+      if (!isHost || !id) {
         showToast('Lecture vidéo indisponible sur cet appareil')
         return
       }
       showToast('Vidéo indisponible · titre suivant')
-      skipOnce()
+      // Tied to this track: repeated error events cannot skip the next one too.
+      sendHostSkip(id)
     },
     onPlayBlocked: () => setAudioBlocked(true),
   })
@@ -174,20 +163,16 @@ export function RoomPage() {
   const nextTrack =
     currentIndex >= 0 ? uiQueue[currentIndex + 1] : uiQueue[0]
 
-  // The server does not advance the queue on its own: the host's client does
-  // it once the current track reaches its known length.
+  // The server moves to the next track when the current one ends; the device
+  // that plays the audio tells it the video's real length (iTunes' can be shorter).
+  const reportsDuration = shouldPlayAudio && (isHost || speakerId === userId)
+  const currentId = currentTrack?.id
+  const knownDuration = currentTrack?.durationSeconds
   useEffect(() => {
-    if (!isHost || !liveRoom?.isPlaying || !currentTrack || player.duration <= 0) return
-    if (player.time < player.duration) return
-    skipOnce()
-  }, [
-    isHost,
-    liveRoom?.isPlaying,
-    currentTrack,
-    player.duration,
-    player.time,
-    skipOnce,
-  ])
+    if (!reportsDuration || !currentId || knownDuration === undefined) return
+    const seconds = Math.round(player.duration)
+    if (seconds > 0 && seconds !== knownDuration) sendTrackDuration(currentId, seconds)
+  }, [reportsDuration, currentId, knownDuration, player.duration, sendTrackDuration])
 
   const code = liveRoom?.code ?? room?.code ?? ''
 

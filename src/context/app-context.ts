@@ -50,6 +50,7 @@ const idleSocket: RoomSocketApi = {
   sendPause: idleClient.sendPause,
   sendSeek: idleClient.sendSeek,
   sendHostSkip: idleClient.sendHostSkip,
+  sendTrackDuration: idleClient.sendTrackDuration,
   sendVoteSkip: idleClient.sendVoteSkip,
   sendAddTrack: idleClient.sendAddTrack,
   sendVote: idleClient.sendVote,

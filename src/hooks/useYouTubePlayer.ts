@@ -25,9 +25,7 @@ declare global {
 type PlayerOptions = {
   enabled: boolean
   onTick: (time: number, duration: number) => void
-  onEnded: () => void
   onError: () => void
-  onPlayingChange: (playing: boolean) => void
   onPlayBlocked: () => void
 }
 
@@ -41,7 +39,6 @@ export type YouTubeController = {
 
 const STATE_ENDED = 0
 const STATE_PLAYING = 1
-const STATE_PAUSED = 2
 const STATE_BUFFERING = 3
 
 const PLAY_WATCHDOG_MS = 1200
@@ -160,17 +157,11 @@ export function useYouTubePlayer(options: PlayerOptions): YouTubeController | nu
           }
         },
         onStateChange: (event: { data?: number }) => {
+          // The server ends tracks on its own clock; the player only clears its watchdog.
           const state = event.data
-          if (state === STATE_ENDED) {
-            clearWatchdog()
-            optionsRef.current.onEnded()
-            return
-          }
-          if (state === STATE_PLAYING || state === STATE_BUFFERING) {
+          if (state === STATE_ENDED || state === STATE_PLAYING || state === STATE_BUFFERING) {
             clearWatchdog()
           }
-          if (state === STATE_PLAYING) optionsRef.current.onPlayingChange(true)
-          if (state === STATE_PAUSED) optionsRef.current.onPlayingChange(false)
         },
         onError: () => optionsRef.current.onError(),
       },

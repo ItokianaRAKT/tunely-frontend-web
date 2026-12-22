@@ -335,8 +335,14 @@ export class RoomClient {
     return this.send('HOST_SEEK', { position })
   }
 
-  sendHostSkip = () => {
-    return this.send('HOST_SKIP')
+  /** With `trackId`, the server skips only if that track is still the one playing. */
+  sendHostSkip = (trackId?: string) => {
+    return this.send('HOST_SKIP', trackId ? { trackId } : {})
+  }
+
+  /** Report the loaded video's real length; the server ends the track from it. */
+  sendTrackDuration = (trackId: string, durationSeconds: number) => {
+    return this.send('TRACK_DURATION', { trackId, durationSeconds })
   }
 
   sendVoteSkip = () => {

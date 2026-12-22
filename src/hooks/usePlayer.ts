@@ -12,8 +12,6 @@ type PlayerOptions = {
   clockOffset: number
   /** False on a phone that must stay silent (PARTY mode, another speaker). */
   shouldPlayAudio: boolean
-  /** Host only: called when the local YouTube player reaches the end. */
-  onEnded?: () => void
   onError?: () => void
   onPlayBlocked?: () => void
 }
@@ -29,7 +27,6 @@ export function usePlayer({
   state,
   clockOffset,
   shouldPlayAudio,
-  onEnded,
   onError,
   onPlayBlocked,
 }: PlayerOptions) {
@@ -58,9 +55,7 @@ export function usePlayer({
   const yt = useYouTubePlayer({
     enabled: shouldPlayAudio && !!track?.videoId,
     onTick: handleTick,
-    onEnded: () => onEnded?.(),
     onError: () => onError?.(),
-    onPlayingChange: () => undefined,
     onPlayBlocked: () => onPlayBlocked?.(),
   })
 
