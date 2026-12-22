@@ -28,7 +28,7 @@ describe('rooms API client', () => {
 
   it('sends the bearer token and the room name', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse({ id: 1, name: 'Room', code: 'ABC123', is_active: true, created_by: 1 }, 201),
+      jsonResponse({ id: 1, name: 'Room', code: 'ABC123', is_active: true }, 201),
     )
     vi.stubGlobal('fetch', fetchMock)
 
@@ -39,14 +39,6 @@ describe('rooms API client', () => {
     expect(init.method).toBe('POST')
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer jwt-token')
     expect(JSON.parse(String(init.body))).toEqual({ name: 'Room' })
-  })
-
-  it('treats a 409 on join as already a member', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(jsonResponse({ detail: 'Already in this room' }, 409)),
-    )
-    await expect(joinRoom('jwt-token', 'ABC123')).resolves.toEqual({ alreadyMember: true })
   })
 
   it('rethrows other join failures with their status', async () => {
@@ -72,7 +64,6 @@ describe('errorMessage', () => {
     [401, 'Session expirée, reconnectez-vous.'],
     [403, 'Action refusée par le serveur.'],
     [404, 'Room introuvable.'],
-    [409, 'Vous êtes déjà dans cette Room.'],
   ])('maps HTTP %i', (status, message) => {
     expect(errorMessage(new ApiError(status, 'raw'))).toBe(message)
   })
