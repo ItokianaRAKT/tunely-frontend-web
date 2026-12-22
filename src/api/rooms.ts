@@ -128,6 +128,7 @@ export function errorMessage(error: unknown): string {
     if (error.status === 401) return 'Session expirée, reconnectez-vous.'
     if (error.status === 403) return 'Action refusée par le serveur.'
     if (error.status === 404) return 'Room introuvable.'
+    if (error.status >= 500) return 'Erreur serveur · réessayez.'
     return error.detail || `Erreur ${error.status}.`
   }
   return error instanceof Error ? error.message : 'Action impossible.'

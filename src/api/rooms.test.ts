@@ -64,12 +64,13 @@ describe('errorMessage', () => {
     [401, 'Session expirée, reconnectez-vous.'],
     [403, 'Action refusée par le serveur.'],
     [404, 'Room introuvable.'],
+    [500, 'Erreur serveur · réessayez.'],
   ])('maps HTTP %i', (status, message) => {
     expect(errorMessage(new ApiError(status, 'raw'))).toBe(message)
   })
 
   it('falls back to the server detail then to a generic message', () => {
-    expect(errorMessage(new ApiError(500, 'Boom'))).toBe('Boom')
+    expect(errorMessage(new ApiError(400, 'Boom'))).toBe('Boom')
     expect(errorMessage(new Error('Network down'))).toBe('Network down')
     expect(errorMessage('nope')).toBe('Action impossible.')
   })
